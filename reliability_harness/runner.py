@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import os
 import signal
 import subprocess
+import threading
 import time
 from typing import Any, Callable
 
@@ -42,6 +43,24 @@ def _coerce_text(value: str | bytes | None) -> str:
     return value
 
 
+def _kill_pg_safe(pgid: int, sig: signal.Signals) -> bool:
+    try:
+        os.killpg(pgid, sig)
+        return True
+    except (ProcessLookupError, PermissionError):
+        return False
+
+
+def _pg_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
 def run_isolated_command(
     cmd: list[str],
     *,
@@ -51,9 +70,15 @@ def run_isolated_command(
     cwd: str | None = None,
     heartbeat_marker: str = DEFAULT_HEARTBEAT_MARKER,
 ) -> WatchdogOutcome:
-    """Run `cmd` in an isolated POSIX session/process group with SIGTERM->SIGKILL watchdog."""
+    """Run `cmd` in an isolated POSIX session/process group with SIGTERM->SIGKILL watchdog.
+
+    Guarantees entire process-group teardown (`SIGKILL`) on timeout, exception,
+    KeyboardInterrupt, SIGTERM/SIGHUP (when invoked on the main thread), and
+    normal exit if any grandchild remains alive in the group.
+    """
     merged_env = os.environ.copy()
     merged_env["PYTHONUNBUFFERED"] = "1"
+    merged_env["HARNESS_PARENT_PID"] = str(os.getpid())
     if env:
         merged_env.update(env)
 
@@ -67,6 +92,23 @@ def run_isolated_command(
         env=merged_env,
         cwd=cwd,
     )
+    pgid = proc.pid
+
+    prev_handlers: dict[int, Any] = {}
+    is_main = threading.current_thread() is threading.main_thread()
+    if is_main:
+        def _on_term_signal(signum: int, _frame: Any) -> None:
+            _kill_pg_safe(pgid, signal.SIGKILL)
+            raise SystemExit(128 + signum)
+
+        for sig in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+            if sig is None:
+                continue
+            try:
+                prev_handlers[sig] = signal.getsignal(sig)
+                signal.signal(sig, _on_term_signal)
+            except (OSError, ValueError):
+                pass
 
     timed_out = False
     killed_pg = False
@@ -74,59 +116,78 @@ def run_isolated_command(
     stderr_parts: list[str] = []
 
     try:
-        out, err = proc.communicate(timeout=timeout_s)
-        stdout_parts.append(_coerce_text(out))
-        stderr_parts.append(_coerce_text(err))
-    except subprocess.TimeoutExpired as exc:
-        timed_out = True
-        pgid = proc.pid
-        stdout_parts.append(_coerce_text(exc.stdout))
-        stderr_parts.append(_coerce_text(exc.stderr))
         try:
-            os.killpg(pgid, signal.SIGTERM)
-            killed_pg = True
-        except ProcessLookupError:
-            pass
+            out, err = proc.communicate(timeout=timeout_s)
+            stdout_parts.append(_coerce_text(out))
+            stderr_parts.append(_coerce_text(err))
+        except subprocess.TimeoutExpired as exc:
+            timed_out = True
+            stdout_parts.append(_coerce_text(exc.stdout))
+            stderr_parts.append(_coerce_text(exc.stderr))
+            if _kill_pg_safe(pgid, signal.SIGTERM):
+                killed_pg = True
 
-        deadline = time.monotonic() + max(0.05, grace_s)
-        child_drained = False
-        try:
-            out_after, err_after = proc.communicate(timeout=max(0.05, grace_s))
-            stdout_parts.append(_coerce_text(out_after))
-            stderr_parts.append(_coerce_text(err_after))
-            child_drained = True
-        except subprocess.TimeoutExpired as exc2:
-            stdout_parts.append(_coerce_text(exc2.stdout))
-            stderr_parts.append(_coerce_text(exc2.stderr))
-
-        # Wait up to remaining grace_s if direct child exited early while a
-        # grandchild in the same process group (e.g. with DEVNULL stdio) lives on.
-        if child_drained:
-            while time.monotonic() < deadline:
-                try:
-                    os.killpg(pgid, 0)
-                except ProcessLookupError:
-                    break
-                time.sleep(0.02)
-
-        # Always escalate to SIGKILL on the entire process group so no
-        # SIGTERM-ignoring grandchild survives even after direct child exit.
-        try:
-            os.killpg(pgid, signal.SIGKILL)
-            killed_pg = True
-        except ProcessLookupError:
-            pass
-
-        if not child_drained:
+            deadline = time.monotonic() + max(0.05, grace_s)
+            child_drained = False
             try:
-                out_kill, err_kill = proc.communicate(timeout=2.0)
-                stdout_parts.append(_coerce_text(out_kill))
-                stderr_parts.append(_coerce_text(err_kill))
-            except subprocess.TimeoutExpired:
-                proc.kill()
+                out_after, err_after = proc.communicate(timeout=max(0.05, grace_s))
+                stdout_parts.append(_coerce_text(out_after))
+                stderr_parts.append(_coerce_text(err_after))
+                child_drained = True
+            except subprocess.TimeoutExpired as exc2:
+                stdout_parts.append(_coerce_text(exc2.stdout))
+                stderr_parts.append(_coerce_text(exc2.stderr))
+
+            # Wait up to remaining grace_s if direct child exited early while a
+            # grandchild in the same process group (e.g. with DEVNULL stdio) lives on.
+            if child_drained:
+                while time.monotonic() < deadline:
+                    if not _pg_alive(pgid):
+                        break
+                    time.sleep(0.02)
+
+            # Always escalate to SIGKILL on the entire process group so no
+            # SIGTERM-ignoring grandchild survives even after direct child exit.
+            if _kill_pg_safe(pgid, signal.SIGKILL):
+                killed_pg = True
+
+            if not child_drained:
+                try:
+                    out_kill, err_kill = proc.communicate(timeout=2.0)
+                    stdout_parts.append(_coerce_text(out_kill))
+                    stderr_parts.append(_coerce_text(err_kill))
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            if proc.poll() is None:
                 proc.wait()
-        if proc.poll() is None:
-            proc.wait()
+        except BaseException:
+            if _kill_pg_safe(pgid, signal.SIGKILL):
+                killed_pg = True
+            if proc.poll() is None:
+                try:
+                    proc.wait(timeout=2.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            raise
+    finally:
+        # Even after normal direct-child exit, ensure no lingering grandchild
+        # escaped inside the isolated process group.
+        if _pg_alive(pgid):
+            if _kill_pg_safe(pgid, signal.SIGKILL):
+                killed_pg = True
+            if proc.poll() is None:
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        for sig, prev in prev_handlers.items():
+            try:
+                signal.signal(sig, prev)
+            except (OSError, ValueError):
+                pass
 
     duration_ms = (time.perf_counter() - t0) * 1000.0
     stdout_text = "".join(stdout_parts)

@@ -108,6 +108,7 @@ def run_isolated_probe(
     if env:
         child_env.update({str(k): str(v) for k, v in env.items()})
     child_env["PYTHONUNBUFFERED"] = "1"
+    child_env["PROBE_PARENT_PID"] = str(os.getpid())
 
     start = time.monotonic()
     proc = subprocess.Popen(
@@ -124,6 +125,21 @@ def run_isolated_probe(
     )
     pgid = proc.pid
 
+    prev_handlers: dict[int, object] = {}
+    if threading.current_thread() is threading.main_thread():
+        def _on_term_signal(signum: int, _frame: object) -> None:
+            _kill_process_group(pgid, signal.SIGKILL)
+            raise SystemExit(128 + signum)
+
+        for sig in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+            if sig is None:
+                continue
+            try:
+                prev_handlers[sig] = signal.getsignal(sig)
+                signal.signal(sig, _on_term_signal)
+            except (OSError, ValueError):
+                pass
+
     stdout_chunks: list[str] = []
     stderr_chunks: list[str] = []
     t_out = threading.Thread(target=_drain_stream, args=(proc.stdout, stdout_chunks), daemon=True)
@@ -136,33 +152,57 @@ def run_isolated_probe(
     returncode: int | None = None
 
     try:
-        returncode = proc.wait(timeout=max(0.05, float(timeout_s)))
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        termination_signal = "SIGTERM"
-        _kill_process_group(pgid, signal.SIGTERM)
-        deadline = time.monotonic() + max(0.05, float(grace_s))
         try:
-            returncode = proc.wait(timeout=max(0.05, float(grace_s)))
+            returncode = proc.wait(timeout=max(0.05, float(timeout_s)))
         except subprocess.TimeoutExpired:
-            returncode = None
-
-        # Even if the direct child exited on SIGTERM, grandchildren in pgid may survive
-        # and ignore SIGTERM; poll pgid until exit or grace_s expires, then escalate SIGKILL.
-        while _pgid_alive(pgid):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                termination_signal = "SIGKILL"
-                _kill_process_group(pgid, signal.SIGKILL)
-                break
-            time.sleep(min(0.02, remaining))
-
-        if returncode is None:
+            timed_out = True
+            termination_signal = "SIGTERM"
+            _kill_process_group(pgid, signal.SIGTERM)
+            deadline = time.monotonic() + max(0.05, float(grace_s))
             try:
-                returncode = proc.wait(timeout=1.0)
+                returncode = proc.wait(timeout=max(0.05, float(grace_s)))
             except subprocess.TimeoutExpired:
-                _kill_process_group(pgid, signal.SIGKILL)
-                returncode = proc.wait()
+                returncode = None
+
+            # Even if the direct child exited on SIGTERM, grandchildren in pgid may survive
+            # and ignore SIGTERM; poll pgid until exit or grace_s expires, then escalate SIGKILL.
+            while _pgid_alive(pgid):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    termination_signal = "SIGKILL"
+                    _kill_process_group(pgid, signal.SIGKILL)
+                    break
+                time.sleep(min(0.02, remaining))
+
+            if returncode is None:
+                try:
+                    returncode = proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    _kill_process_group(pgid, signal.SIGKILL)
+                    returncode = proc.wait()
+        except BaseException:
+            _kill_process_group(pgid, signal.SIGKILL)
+            if proc.poll() is None:
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            raise
+    finally:
+        if _pgid_alive(pgid):
+            _kill_process_group(pgid, signal.SIGKILL)
+            if proc.poll() is None:
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        for sig, prev in prev_handlers.items():
+            try:
+                signal.signal(sig, prev)  # type: ignore[arg-type]
+            except (OSError, ValueError):
+                pass
 
     t_out.join(timeout=1.5)
     t_err.join(timeout=1.5)

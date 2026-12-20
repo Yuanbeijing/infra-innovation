@@ -366,7 +366,16 @@ def run_remote_host(
             if skip_gpu_reason is not None:
                 py_args.extend(["--skip-gpu-reason", shlex.quote(skip_gpu_reason)])
 
-            run_cmd = _build_shell_script(profile, extra_env, " ".join(py_args))
+            # Bound remote execution with GNU timeout (-k 2) so SSH drops never
+            # leave remote harness/worker trees running indefinitely.
+            inner_remote_timeout = max(20, int(round(float(timeout_s) * 2.5 + 5.0)))
+            py_cmd = " ".join(py_args)
+            bounded_cmd = (
+                f"if command -v timeout >/dev/null 2>&1; then "
+                f"timeout -k 2 {inner_remote_timeout} {py_cmd}; "
+                f"else {py_cmd}; fi"
+            )
+            run_cmd = _build_shell_script(profile, extra_env, bounded_cmd)
             # Give outer SSH wrapper margin beyond inner check timeouts
             ssh_timeout = max(45.0, float(timeout_s) * 2.5 + 15.0)
             run_res = ssh_executor(host_alias, run_cmd, timeout_s=ssh_timeout)

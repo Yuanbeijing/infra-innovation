@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 from dataclasses import dataclass
 import json
+import os
+import signal
 import sys
 import time
 from typing import Any, Callable
@@ -371,8 +374,37 @@ def run_check(
     )
 
 
+def _install_linux_parent_death_signal(env_var: str = "HARNESS_PARENT_PID") -> bool:
+    """Bind worker lifetime to parent process on Linux via PR_SET_PDEATHSIG(SIGKILL).
+
+    Closes the race where the parent is SIGKILLed or SSH tears down before
+    run_isolated_command() can deliver os.killpg(pgid, SIGKILL).
+    """
+    if sys.platform != "linux":
+        return False
+    pr_set_pdeathsig = 1
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        rc = libc.prctl(pr_set_pdeathsig, signal.SIGKILL, 0, 0, 0)
+        if rc != 0:
+            return False
+    except (AttributeError, OSError):
+        return False
+
+    expected_raw = os.environ.get(env_var)
+    if expected_raw:
+        try:
+            expected_ppid = int(expected_raw)
+        except ValueError:
+            expected_ppid = -1
+        if expected_ppid > 0 and os.getppid() != expected_ppid:
+            os._exit(137)
+    return True
+
+
 def _worker_main(args: argparse.Namespace) -> int:
     """Isolated GPU worker executed inside a fresh subprocess."""
+    _install_linux_parent_death_signal()
     import torch
 
     if not torch.cuda.is_available():
