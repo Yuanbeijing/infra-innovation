@@ -1,0 +1,318 @@
+{
+  "schema_version": "1.0",
+  "timestamp_utc": "2026-12-19T15:19:15Z",
+  "host_alias": "ppu",
+  "host_status": "ONLINE",
+  "hardware": {
+    "hostname": "<redacted-ppu-host>",
+    "os": "Linux 5.10.134-013.7.100.kangaroo.al8.x86_64",
+    "arch": "x86_64",
+    "cpu_count": 64,
+    "host_mem_total_bytes": 805306368000,
+    "host_mem_available_bytes": 453713805312,
+    "gpu_name": "PPU-ZW810E",
+    "compute_capability": "8.0",
+    "gpu_count": 1,
+    "gpu_total_memory_bytes": 103079215104,
+    "is_integrated": false,
+    "edge_profile": {
+      "is_edge_platform": false,
+      "platform_tag": "standard",
+      "detection_reasons": [],
+      "nvml_required": true,
+      "unified_memory_cap": false,
+      "fp8_hw_supported": true,
+      "preferred_attention_backends": [
+        "FLASH_ATTN",
+        "TRITON_ATTN",
+        "TORCH_SDPA"
+      ],
+      "cudagraph_max_batch": "default",
+      "memory_reserve_bytes": 0,
+      "notes": [
+        "Standard discrete/server GPU profile; no edge fallback overrides applied."
+      ]
+    }
+  },
+  "software": {
+    "python_version": "3.12.7+gc",
+    "python_executable": "/opt/ac2/bin/python3",
+    "torch_version": "2.9.0+ali.10.ppu2.1.0.cu130",
+    "triton_version": "3.5.0",
+    "cuda_version": "13.0",
+    "driver_version": "1.5.4-59b60e",
+    "sdk_version": "ppu-PPU_SDK"
+  },
+  "occupancy": [
+    {
+      "index": 0,
+      "name": "PPU-ZW810E",
+      "utilization_pct": 100.0,
+      "memory_used_mib": 5210.0,
+      "memory_total_mib": 98304.0,
+      "memory_free_mib": 93094.0
+    },
+    {
+      "index": 1,
+      "name": "PPU-ZW810E",
+      "utilization_pct": 100.0,
+      "memory_used_mib": 5348.0,
+      "memory_total_mib": 98304.0,
+      "memory_free_mib": 92956.0
+    },
+    {
+      "index": 2,
+      "name": "PPU-ZW810E",
+      "utilization_pct": 70.0,
+      "memory_used_mib": 5200.0,
+      "memory_total_mib": 98304.0,
+      "memory_free_mib": 93104.0
+    },
+    {
+      "index": 3,
+      "name": "PPU-ZW810E",
+      "utilization_pct": 16.0,
+      "memory_used_mib": 5530.0,
+      "memory_total_mib": 98304.0,
+      "memory_free_mib": 92774.0
+    },
+    {
+      "index": 4,
+      "name": "PPU-ZW810E",
+      "utilization_pct": 0.0,
+      "memory_used_mib": 5296.0,
+      "memory_total_mib": 98304.0,
+      "memory_free_mib": 93008.0
+    },
+    {
+      "index": 5,
+      "name": "PPU-ZW810E",
+      "utilization_pct": 0.0,
+      "memory_used_mib": 21541.0,
+      "memory_total_mib": 98304.0,
+      "memory_free_mib": 76763.0
+    },
+    {
+      "index": 6,
+      "name": "PPU-ZW810E",
+      "utilization_pct": 0.0,
+      "memory_used_mib": 5158.0,
+      "memory_total_mib": 98304.0,
+      "memory_free_mib": 93146.0
+    },
+    {
+      "index": 7,
+      "name": "PPU-ZW810E",
+      "utilization_pct": 0.0,
+      "memory_used_mib": 21705.0,
+      "memory_total_mib": 98304.0,
+      "memory_free_mib": 76599.0
+    }
+  ],
+  "probes": [
+    {
+      "probe_id": "cuda_memcpy_batch_async",
+      "probe_version": "1.0.0",
+      "status": "DEGRADED_FALLBACK",
+      "summary": "cudaMemcpyBatchAsync returned 998 (hggcErrorNotImplemented); permanent fallback to cudaMemcpyAsync active.",
+      "duration_ms": 3525.37,
+      "cached": false,
+      "cache_key": "34b7d736f7fbcbe52f260671facc83e81fd8df95c7b718de1e19b9cbc5e38f2a",
+      "metrics": {
+        "outcome": "EXECUTED",
+        "runtime_version": 13000,
+        "abi": {
+          "abi_version": "cuda_13_8arg",
+          "arg_count": 8,
+          "has_fail_idx": false,
+          "signature": "(dsts, srcs, sizes, count, attrs, attrsIdxs, numAttrs, stream)"
+        },
+        "libcudart": "libcudart.so.13",
+        "streams": {
+          "stream_0": {
+            "rc": 998,
+            "error_name": "hggcErrorNotImplemented",
+            "sync_rc": 0
+          },
+          "side_stream": {
+            "rc": 998,
+            "error_name": "hggcErrorNotImplemented",
+            "sync_rc": 0
+          }
+        },
+        "duration_ms": 3525.37,
+        "stderr_excerpt": "[HGRT ERR]: hggcapiMemcpyBatchAsync: function not implemented (../src/api/hggcrt_api_memcpy.cpp:1439:hggcapiMemcpyBatchAsync)\n[HGRT ERR]: hggcapiMemcpyBatchAsync: function not implemented (../src/api/hggcrt_api_memcpy.cpp:1439:hggcapiMemcpyBatchAsync)",
+        "error_code": 998,
+        "error_name": "hggcErrorNotImplemented",
+        "hgrt_stderr_detected": true,
+        "sticky_error_cleared": true,
+        "permanent_disable": true,
+        "fallback": "cudaMemcpyAsync"
+      },
+      "caveats": [
+        "cudaMemcpyBatchAsync returned 998 (hggcErrorNotImplemented) (stream_0=998/hggcErrorNotImplemented, side_stream=998/hggcErrorNotImplemented).",
+        "Must call cudaGetLastError() to clear sticky CUDA error and latch atomic permanent disable flag."
+      ],
+      "remediation": "Fall back to cudaMemcpyAsync, clear sticky error via cudaGetLastError(), and atomically latch permanent disable on hggcErrorNotImplemented / cudaErrorCallRequiresNewerDriver.",
+      "error": null
+    },
+    {
+      "probe_id": "cuda_header_version_macro",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED_WITH_CAVEATS",
+      "summary": "<cuda_runtime.h> alone omits CUDA_VERSION; requires #include <cuda.h> first.",
+      "duration_ms": 142.16,
+      "cached": false,
+      "cache_key": "54a8d73613c6388a52459a09905e4c30665f30a8f485bd73b0b8b3c41e64bc3f",
+      "metrics": {
+        "compiler": "/usr/bin/g++",
+        "include_dirs": [
+          "/usr/local/PPU_SDK/CUDA_SDK/targets/x86_64-linux/include"
+        ],
+        "is_ppu_sdk": true,
+        "runtime_only": {
+          "ok": false,
+          "returncode": 1,
+          "stderr": "/tmp/rp_hdr_fy4yupek/runtime_only.cpp:3:2: error: #error \"CUDA_VERSION_MISSING\"\n    3 | #error \"CUDA_VERSION_MISSING\"\n      |  ^~~~~"
+        },
+        "cudart_version_defined": true,
+        "cuda_then_runtime": {
+          "ok": true,
+          "returncode": 0,
+          "stderr": ""
+        },
+        "duration_ms": 142.16
+      },
+      "caveats": [
+        "PPU CUDA_SDK/include/cuda_runtime.h omits CUDA_VERSION unless <cuda.h> is included first."
+      ],
+      "remediation": "Always #include <cuda.h> before #include <cuda_runtime.h> and check CUDART_VERSION.",
+      "error": null
+    },
+    {
+      "probe_id": "sm89_scaled_mm_rowwise_stream",
+      "probe_version": "1.0.0",
+      "status": "UNSUPPORTED",
+      "summary": "GPU compute capability 8.0 < 8.9 lacks SM89 FP8 tensor cores.",
+      "duration_ms": 0.0,
+      "cached": false,
+      "cache_key": "a614934cd9c6b7039651cf06a171f55224c158f0511a13a078eb17f4b934ae17",
+      "metrics": {
+        "compute_capability": "8.0"
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "nvml_and_driver_health",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED",
+      "summary": "Both NVML and CUDA driver initialized cleanly.",
+      "duration_ms": 2171.47,
+      "cached": false,
+      "cache_key": "55944910a5906027be354e57b42a70ce112aac0608944d2b57bba2404e3479e0",
+      "metrics": {
+        "nvml_ok": true,
+        "nvml_error": null,
+        "cuda_driver_ok": true,
+        "cuda_driver_error": null,
+        "tegra_detected": false,
+        "duration_ms": 2171.47,
+        "edge_is_tegra": false
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "unified_memory_bounds",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED",
+      "summary": "Discrete GPU memory bounds consistent (available=97682977776 <= total=103079215104).",
+      "duration_ms": 3005.99,
+      "cached": false,
+      "cache_key": "43e2e268d674fcd48a182123fc36aa77e70e372b429c3e4b6d06160f1320d71b",
+      "metrics": {
+        "reported_available_bytes": 97682977776,
+        "reported_total_bytes": 103079215104,
+        "device_total_memory_bytes": 103079215104,
+        "is_integrated": false,
+        "host_mem_available_bytes": 453713805312,
+        "duration_ms": 3005.99,
+        "effective_available_bytes": 97682977776,
+        "clamped": false,
+        "unified_memory_cap_applied": false
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "flash_attn_availability",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED",
+      "summary": "FlashAttention module(s) loaded cleanly: flash_attn.",
+      "duration_ms": 2020.37,
+      "cached": false,
+      "cache_key": "8e4b046f4611e5c20dcfead22c01c07364c6f9803ee7f38830473a9f715825e0",
+      "metrics": {
+        "found": {
+          "flash_attn": "2.7.4.post1"
+        },
+        "errors": {
+          "vllm_flash_attn": "ModuleNotFoundError: No module named 'vllm_flash_attn'",
+          "_vllm_fa2_C": "ModuleNotFoundError: No module named '_vllm_fa2_C'",
+          "_vllm_fa3_C": "ModuleNotFoundError: No module named '_vllm_fa3_C'"
+        },
+        "duration_ms": 2020.37
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "mps_backend_availability",
+      "probe_version": "1.0.0",
+      "status": "SKIPPED",
+      "summary": "MPS backend skipped on non-Darwin OS (Linux).",
+      "duration_ms": 0.0,
+      "cached": false,
+      "cache_key": "1ad6c3c74235e728cbda434f140d96f232b524f89ffa4b2485c5c9eb7d84b60b",
+      "metrics": {
+        "os": "Linux"
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "triton_toolchain_env",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED",
+      "summary": "Triton 3.5.0 imported and passed 1-element GPU JIT kernel.",
+      "duration_ms": 4126.18,
+      "cached": false,
+      "cache_key": "ca3fff1cc1cfa889179ef3c99c0b2882bb0550582dda48a963453602014af22e",
+      "metrics": {
+        "triton_import_ok": true,
+        "triton_version": "3.5.0",
+        "triton_import_error": null,
+        "gpu_jit_status": "PASS",
+        "gpu_jit_error": null,
+        "is_ppu": true,
+        "missing_ppu_vars": [],
+        "duration_ms": 4126.18
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    }
+  ],
+  "diagnostics": [
+    "SSH preflight ok: Linux <redacted-ppu-host> 5.10.134-013.7.100.kangaroo.al8.x86_64 #1 SMP Wed Oct 14 06:04:52 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "PPU nvidia-smi table:\nSat Dec 19 23:18:41 2026\n+-------------------------------------------------------------------------------+\n| PPU-SMI 1.28          Driver Version: 1.5.4-59b60e  HGGC Version: 13.0        |\n+---------------------------------+----------------------+----------------------+\n| PPU  Name        Persistence M. | Bus-Id               | Volatile Uncorr. ECC |\n| Fan  Temp  Perf   Pwr:Usage/Cap | Memory-Usage         | PPU-Util  Compute M. |\n|                                 |                      |               MIG M. |\n+=================================+======================+======================+\n| 0  PPU-ZW810E        N/A        | 00000000:05:00.0     |                    0 |\n| N/A  47C   N/A      144W / 400W | 5210MiB / 98304MiB   |   100%      Default  |\n|                                 |                      |             Disabled |\n+---------------------------------+----------------------+----------------------+\n| 1  PPU-ZW810E        N/A        | 00000000:06:00.0     |                    0 |\n| N/A  45C   N/A      133W / 400W | 5348MiB / 98304MiB   |   58%       Default  |\n|                                 |                      |             Disabled |\n+---------------------------------+----------------------+----------------------+\n| 2  PPU-ZW810E        N/A        | 00000000:0B:00.0     |                    0 |\n| N/A  41C   N/A      147W / 400W | 5200MiB / 98304MiB   |   56%       Default  |\n|                                 |                      |             Disabled |\n+---------------------------------+----------------------+----------------------+\n| 3  PPU-ZW810E        N/A        | 00000000:0C:00.0     |                    0 |\n| N/A  43C   N/A      137W / 400W | 5530MiB / 98304MiB   |   100%      Default  |\n|                                 |                      |             Disabled |\n+---------------------------------+----------------------+----------------------+\n| 4  PPU-ZW810E        N/A        | 00000000:16:00.0     |                    0 |\n| N/A  41C   N/A      143W / 400W | 5296MiB / 98304MiB   |   100%      Default  |\n|                                 |                      |             Disabled |\n+---------------------------------+----------------------+----------------------+\n| 5  PPU-ZW810E        N/A        | 00000000:17:00.0     |                    0 |\n| N/A  36C   N/A      143W / 400W | 21541MiB / 98304MiB  |   92%       Default  |\n|                                 |                      |             Disabled |\n+---------------------------------+----------------------+----------------------+\n| 6  PPU-ZW810E        N/A        | 00000000:1C:00.0     |                    0 |\n| N/A  38C   N/A      136W / 400W | 5158MiB / 98304MiB   |   82%       Default  |\n|                                 |                      |             Disabled |\n+---------------------------------+----------------------+----------------------+\n| 7  PPU-ZW810E        N/A        | 00000000:1D:00.0     |                    0 |\n| N/A  44C   N/A      149W / 400W | 21705MiB / 98304MiB  |   100%      Default  |\n|                                 |                      |             Disabled |\n+---------------------------------+----------------------+----------------------+\n\n+-------------------------------------------------------------------------------+\n| Processes:                                                                    |\n| PPU    GI   CI   PID      Type  Process name                       PPU Memory |\n|        ID   ID                                                     Usage      |\n+===============================================================================+\n| 0      N/A  N/A  3370015  C     /ada/znm/venv-py312/bin/python        5126MiB |\n| 1      N/A  N/A  3370016  C     /ada/znm/venv-py312/bin/python        5232MiB |\n| 1      N/A  N/A  3370015  C     /ada/znm/venv-py312/bin/python          40MiB |\n| 2      N/A  N/A  3370017  C     /ada/znm/venv-py312/bin/python        5084MiB |\n| 2      N/A  N/A  3370015  C     /ada/znm/venv-py312/bin/python          40MiB |\n| 3      N/A  N/A  3370018  C     /ada/znm/venv-py312/bin/python        5414MiB |\n| 3      N/A  N/A  3370015  C     /ada/znm/venv-py312/bin/python          40MiB |\n| 4      N/A  N/A  3370019  C     /ada/znm/venv-py312/bin/python        5180MiB |\n| 4      N/A  N/A  3370015  C     /ada/znm/venv-py312/bin/python          40MiB |\n| 5      N/A  N/A  3026584  C                                          16110MiB |\n| 5      N/A  N/A  3370020  C     /ada/znm/venv-py312/bin/python        5030MiB |\n| 5      N/A  N/A  3370015  C     /ada/znm/venv-py312/bin/python          40MiB |\n| 6      N/A  N/A  3370021  C     /ada/znm/venv-py312/bin/python        5042MiB |\n| 6      N/A  N/A  3370015  C     /ada/znm/venv-py312/bin/python          40MiB |\n| 7      N/A  N/A  3026586  C                                          16114MiB |\n| 7      N/A  N/A  3370022  C     /ada/znm/venv-py312/bin/python        5190MiB |\n| 7      N/A  N/A  3370015  C     /ada/znm/venv-py312/bin/python          40MiB |\n+-------------------------------------------------------------------------------+",
+    "Selected idle PPU GPU index=6.",
+    "Remote /tmp cleanup verified=True"
+  ]
+}

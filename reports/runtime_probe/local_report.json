@@ -1,0 +1,186 @@
+{
+  "schema_version": "1.0",
+  "timestamp_utc": "2026-12-19T15:18:13Z",
+  "host_alias": "local",
+  "host_status": "ONLINE",
+  "hardware": {
+    "hostname": "yuan-ThinkBook",
+    "os": "Linux 7.0.0-44-generic",
+    "arch": "x86_64",
+    "cpu_count": 24,
+    "host_mem_total_bytes": 33040973824,
+    "host_mem_available_bytes": 13823676416,
+    "gpu_name": "none",
+    "compute_capability": "none",
+    "gpu_count": 0,
+    "edge_profile": {
+      "is_edge_platform": false,
+      "platform_tag": "standard",
+      "detection_reasons": [],
+      "nvml_required": true,
+      "unified_memory_cap": false,
+      "fp8_hw_supported": true,
+      "preferred_attention_backends": [
+        "FLASH_ATTN",
+        "TRITON_ATTN",
+        "TORCH_SDPA"
+      ],
+      "cudagraph_max_batch": "default",
+      "memory_reserve_bytes": 0,
+      "notes": [
+        "Standard discrete/server GPU profile; no edge fallback overrides applied."
+      ]
+    }
+  },
+  "software": {
+    "python_version": "3.12.3",
+    "python_executable": "/usr/bin/python3",
+    "torch_version": "not_installed",
+    "triton_version": "not_installed",
+    "cuda_version": "none",
+    "driver_version": "none",
+    "sdk_version": "none"
+  },
+  "occupancy": [],
+  "probes": [
+    {
+      "probe_id": "cuda_memcpy_batch_async",
+      "probe_version": "1.0.0",
+      "status": "SKIPPED",
+      "summary": "cudaMemcpyBatchAsync probe skipped (libcudart_not_found).",
+      "duration_ms": 32.82,
+      "cached": false,
+      "cache_key": "bc7b2531788e928c829cf8d8ee8f1d2f3d6eb4f631a7213a0c213e741ad4149a",
+      "metrics": {
+        "outcome": "SKIPPED",
+        "reason": "libcudart_not_found",
+        "duration_ms": 32.82,
+        "stderr_excerpt": ""
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "cuda_header_version_macro",
+      "probe_version": "1.0.0",
+      "status": "SKIPPED",
+      "summary": "Skipped CUDA header macro probe (compiler or cuda_runtime.h not found).",
+      "duration_ms": 0.26,
+      "cached": false,
+      "cache_key": "982aba8340b4c322fd8395cd64899c87cf0e270e8c4fe955732bb70022d9d8b9",
+      "metrics": {
+        "compiler": "/usr/bin/g++",
+        "include_dirs": []
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "sm89_scaled_mm_rowwise_stream",
+      "probe_version": "1.0.0",
+      "status": "SKIPPED",
+      "summary": "Skipped sm89_scaled_mm_rowwise_stream (CUDA GPU or PyTorch unavailable).",
+      "duration_ms": 0.0,
+      "cached": false,
+      "cache_key": "59297995a6b4e664c7d65ae1e3dcd2b120d598124009a28604e2c1faec23b53e",
+      "metrics": {
+        "torch_version": "not_installed",
+        "gpu_count": 0
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "nvml_and_driver_health",
+      "probe_version": "1.0.0",
+      "status": "DEGRADED_FALLBACK",
+      "summary": "NVML unavailable/mismatched while CUDA driver or Tegra edge fallback works (NonNvmlCudaPlatform active, vllm#72321).",
+      "duration_ms": 64.85,
+      "cached": true,
+      "cache_key": "6ceef620e9bd69dc3e8ac7819c8b26a45c503036915d2a47a161b4adf9bd6192",
+      "metrics": {
+        "cuda_driver_error": null,
+        "cuda_driver_ok": true,
+        "duration_ms": 64.85,
+        "edge_is_tegra": false,
+        "fallback_platform": "NonNvmlCudaPlatform",
+        "nvml_error": "nvmlInit_v2_rc=18",
+        "nvml_ok": false,
+        "tegra_detected": false
+      },
+      "caveats": [
+        "NVML init failed: nvmlInit_v2_rc=18"
+      ],
+      "remediation": "Use NonNvmlCudaPlatform (libcuda / torch.cuda / sysfs tegrastats) without failing startup.",
+      "error": null
+    },
+    {
+      "probe_id": "unified_memory_bounds",
+      "probe_version": "1.0.0",
+      "status": "SKIPPED",
+      "summary": "Skipped unified_memory_bounds (CUDA GPU or PyTorch unavailable).",
+      "duration_ms": 0.0,
+      "cached": false,
+      "cache_key": "990d05a928729e329cba56cf34e68f3b07b42c8e941b278f0ca30f9ecdc0ea46",
+      "metrics": {
+        "torch_version": "not_installed",
+        "gpu_count": 0
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "flash_attn_availability",
+      "probe_version": "1.0.0",
+      "status": "SKIPPED",
+      "summary": "Skipped flash_attn_availability (PyTorch not installed).",
+      "duration_ms": 0.0,
+      "cached": false,
+      "cache_key": "7785fac44ba95878eb27b5a9c16f7ad916a29bf287ca66a813cc6493a08ba284",
+      "metrics": {
+        "torch_version": "not_installed"
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "mps_backend_availability",
+      "probe_version": "1.0.0",
+      "status": "SKIPPED",
+      "summary": "MPS backend skipped on non-Darwin OS (Linux).",
+      "duration_ms": 0.0,
+      "cached": false,
+      "cache_key": "97b12566a68042e05f411aa83fa29564c5e0ed8025413c48d3ce1d4d5e3de5e4",
+      "metrics": {
+        "os": "Linux"
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "triton_toolchain_env",
+      "probe_version": "1.0.0",
+      "status": "SKIPPED",
+      "summary": "Skipped triton_toolchain_env (Triton not installed).",
+      "duration_ms": 0.0,
+      "cached": false,
+      "cache_key": "fc48e654f97932dc9228455104f7adb36538e1bd65c7b315120ea50786a04c43",
+      "metrics": {
+        "triton_installed": false,
+        "is_ppu": false
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    }
+  ],
+  "diagnostics": [
+    "Local ThinkBook: NVML mismatch known; GPU compute probes skipped safely."
+  ]
+}

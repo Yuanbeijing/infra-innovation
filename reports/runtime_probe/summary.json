@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "timestamp_utc": "2026-12-19T15:19:27Z",
+  "hosts": {
+    "local": {
+      "host_status": "ONLINE",
+      "probes": {
+        "cuda_memcpy_batch_async": "SKIPPED",
+        "cuda_header_version_macro": "SKIPPED",
+        "sm89_scaled_mm_rowwise_stream": "SKIPPED",
+        "nvml_and_driver_health": "DEGRADED_FALLBACK",
+        "unified_memory_bounds": "SKIPPED",
+        "flash_attn_availability": "SKIPPED",
+        "mps_backend_availability": "SKIPPED",
+        "triton_toolchain_env": "SKIPPED"
+      },
+      "diagnostics_count": 1
+    },
+    "yuan-ms-7a94": {
+      "host_status": "ONLINE",
+      "probes": {
+        "cuda_memcpy_batch_async": "SUPPORTED_WITH_CAVEATS",
+        "cuda_header_version_macro": "SUPPORTED_WITH_CAVEATS",
+        "sm89_scaled_mm_rowwise_stream": "SUPPORTED",
+        "nvml_and_driver_health": "SUPPORTED",
+        "unified_memory_bounds": "SUPPORTED",
+        "flash_attn_availability": "DEGRADED_FALLBACK",
+        "mps_backend_availability": "SKIPPED",
+        "triton_toolchain_env": "SUPPORTED"
+      },
+      "diagnostics_count": 2
+    },
+    "ppu": {
+      "host_status": "ONLINE",
+      "probes": {
+        "cuda_memcpy_batch_async": "DEGRADED_FALLBACK",
+        "cuda_header_version_macro": "SUPPORTED_WITH_CAVEATS",
+        "sm89_scaled_mm_rowwise_stream": "UNSUPPORTED",
+        "nvml_and_driver_health": "SUPPORTED",
+        "unified_memory_bounds": "SUPPORTED",
+        "flash_attn_availability": "SUPPORTED",
+        "mps_backend_availability": "SKIPPED",
+        "triton_toolchain_env": "SUPPORTED"
+      },
+      "diagnostics_count": 4
+    },
+    "mac-mini": {
+      "host_status": "AUTH_OR_HOSTKEY_ERROR",
+      "probes": {},
+      "diagnostics_count": 1
+    },
+    "xavier": {
+      "host_status": "UNREACHABLE",
+      "probes": {},
+      "diagnostics_count": 1
+    }
+  }
+}

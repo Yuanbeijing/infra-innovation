@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "infra-innovation"
+version = "0.1.0"
+description = "Cross-platform runtime capability probe CLI, serving reliability harness, and vLLM entry-point prototypes."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+runtime-probe = "runtime_probe.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["runtime_probe*", "reliability_harness*", "vllm_entry_points*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

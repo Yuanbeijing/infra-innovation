@@ -1,0 +1,635 @@
+{
+  "schema_version": "1.0",
+  "hosts": {
+    "yuan-ms-7a94": {
+      "schema_version": "1.0",
+      "timestamp_utc": "2026-12-19T15:03:30.803982+00:00",
+      "host": "yuan-ms-7a94",
+      "host_status": "ONLINE",
+      "environment": {
+        "hostname": "yuan-MS-7A94",
+        "os": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+        "system": "Linux",
+        "release": "6.8.0-149-generic",
+        "arch": "x86_64",
+        "cpu_count": 12,
+        "python_version": "3.12.13",
+        "python_executable": "<venv>/bin/python",
+        "torch_version": "2.8.0+cu128",
+        "cuda_or_hggc_version": "12.8",
+        "triton_version": "3.4.0",
+        "cuda_available": true,
+        "device_count": 1,
+        "gpu_name": "NVIDIA GeForce RTX 4090",
+        "compute_capability": [
+          8,
+          9
+        ],
+        "driver_version": "13.2 (13020)",
+        "ppu_sdk": null
+      },
+      "occupancy": [],
+      "checks": {
+        "cudagraph_uaf": {
+          "check_id": "cudagraph_uaf",
+          "status": "PASS",
+          "duration_ms": 247.46,
+          "summary": "CUDA Graph UAF negative control reproduced corruption and LockedWorkspacePool positive control preserved pointer integrity",
+          "metrics": {
+            "cpu_pool_invariants_ok": true,
+            "cuda_available": true,
+            "old_ptr_reused": true,
+            "neg_graph_output_corrupted": true,
+            "neg_sample_val": 99,
+            "pointer_preserved": true,
+            "pos_graph_output_corrupted": false,
+            "pos_sample_val": 1,
+            "resize_rejected": true
+          },
+          "cases": [
+            {
+              "case": "cpu_pool_invariants",
+              "backend": "torch",
+              "cpu_pool_invariants_ok": true,
+              "oversized_resize_rejected": true,
+              "oversized_view_rejected": true,
+              "pointer_preserved": true,
+              "unlocked_grow_ok": true
+            },
+            {
+              "case": "cuda_uaf_negative_control",
+              "initial_bytes": 4096,
+              "resized_bytes": 65536,
+              "churn_count": 16,
+              "churn_bytes": 4096,
+              "sentinel": 99,
+              "old_ptr": "0x74a4f4c00000",
+              "new_ptr": "0x74a4f4c02000",
+              "old_ptr_reused": true,
+              "sample_val": 99,
+              "graph_output_corrupted": true
+            },
+            {
+              "case": "cuda_locked_pool_positive_control",
+              "reserved_bytes": 65536,
+              "active_view_bytes": 4096,
+              "locked_ptr": "0x74a4f4c00000",
+              "resize_rejected": true,
+              "pointer_preserved": true,
+              "sample_val": 1,
+              "graph_output_corrupted": false
+            }
+          ],
+          "findings": [
+            "Negative control reproduced CUDA Graph UAF corruption via in-place resize_(65536) reuse of 0x74a4f4c00000 (sample_val=99); LockedWorkspacePool prevented pointer reuse and corruption."
+          ],
+          "remediation": "Pre-reserve workspace buffers and lock base pointers with LockedWorkspacePool before CUDA Graph capture; never call resize_() on captured storage."
+        },
+        "cross_stream_hang": {
+          "check_id": "cross_stream_hang",
+          "status": "FINDING",
+          "duration_ms": 23231.41,
+          "summary": "SM89/CUTLASS rowwise torch._scaled_mm side-stream hang isolated",
+          "metrics": {
+            "shape": {
+              "M": 128,
+              "K": 2560,
+              "N": 9216,
+              "iters": 32
+            },
+            "cell_timeout_s": 7.0,
+            "dry_run_bisector": false,
+            "bisector_ran": true,
+            "cell_statuses": {
+              "default_stream_rowwise_scaled_mm": "PASS",
+              "side_stream_rowwise_scaled_mm": "HANG_TIMEOUT",
+              "side_stream_per_tensor_scaled_mm": "PASS",
+              "side_stream_bf16_matmul_triton_control": "PASS",
+              "bisect_iters_1": "PASS",
+              "bisect_iters_16": "HANG_TIMEOUT",
+              "bisect_launch_blocking": "PASS"
+            },
+            "isolated_stream_k_race": true
+          },
+          "cases": [
+            {
+              "cell_id": "default_stream_rowwise_scaled_mm",
+              "kind": "rowwise_scaled_mm",
+              "M": 128,
+              "K": 2560,
+              "N": 9216,
+              "iters": 32,
+              "side_stream": false,
+              "launch_blocking": false,
+              "status": "PASS",
+              "duration_ms": 1725.85,
+              "worker_ms": 11.02,
+              "detail": null
+            },
+            {
+              "cell_id": "side_stream_rowwise_scaled_mm",
+              "kind": "rowwise_scaled_mm",
+              "M": 128,
+              "K": 2560,
+              "N": 9216,
+              "iters": 32,
+              "side_stream": true,
+              "launch_blocking": false,
+              "status": "HANG_TIMEOUT",
+              "duration_ms": 7085.03,
+              "killed_pg": true,
+              "heartbeat_seen": true
+            },
+            {
+              "cell_id": "side_stream_per_tensor_scaled_mm",
+              "kind": "per_tensor_scaled_mm",
+              "M": 128,
+              "K": 2560,
+              "N": 9216,
+              "iters": 32,
+              "side_stream": true,
+              "launch_blocking": false,
+              "status": "PASS",
+              "duration_ms": 1732.38,
+              "worker_ms": 20.98,
+              "detail": null
+            },
+            {
+              "cell_id": "side_stream_bf16_matmul_triton_control",
+              "kind": "bf16_matmul_triton_control",
+              "M": 128,
+              "K": 2560,
+              "N": 9216,
+              "iters": 32,
+              "side_stream": true,
+              "launch_blocking": false,
+              "status": "PASS",
+              "duration_ms": 2806.08,
+              "worker_ms": 153.34,
+              "detail": "triton_used=True"
+            },
+            {
+              "cell_id": "bisect_iters_1",
+              "kind": "rowwise_scaled_mm",
+              "M": 128,
+              "K": 2560,
+              "N": 9216,
+              "iters": 1,
+              "side_stream": true,
+              "launch_blocking": false,
+              "status": "PASS",
+              "duration_ms": 1848.35,
+              "worker_ms": 10.23,
+              "detail": null
+            },
+            {
+              "cell_id": "bisect_iters_16",
+              "kind": "rowwise_scaled_mm",
+              "M": 128,
+              "K": 2560,
+              "N": 9216,
+              "iters": 16,
+              "side_stream": true,
+              "launch_blocking": false,
+              "status": "HANG_TIMEOUT",
+              "duration_ms": 6099.13,
+              "killed_pg": true,
+              "heartbeat_seen": true
+            },
+            {
+              "cell_id": "bisect_launch_blocking",
+              "kind": "rowwise_scaled_mm",
+              "M": 128,
+              "K": 2560,
+              "N": 9216,
+              "iters": 32,
+              "side_stream": true,
+              "launch_blocking": true,
+              "status": "PASS",
+              "duration_ms": 1933.35,
+              "worker_ms": 11.72,
+              "detail": null
+            }
+          ],
+          "findings": [
+            "SM89/CUTLASS rowwise torch._scaled_mm side-stream hang isolated"
+          ],
+          "remediation": "Upgrade PyTorch to include commit 252bb4a398 (passes current CUDA stream to CUTLASS 2.x Stream-K gemm.initialize), or avoid rowwise torch._scaled_mm on non-default streams/CUDA graphs (fall back to default stream or per-tensor cuBLASLt)."
+        },
+        "fp8_exactness": {
+          "check_id": "fp8_exactness",
+          "status": "FINDING",
+          "duration_ms": 974.88,
+          "summary": "Detected Triton double-rounding gap (99.58% vs PTX 99.9969%); M=0 and 20-replay CUDA Graph determinism passed",
+          "metrics": {
+            "cpu_metrics_engine_ok": true,
+            "compute_capability": [
+              8,
+              9
+            ],
+            "triton_default_byte_match_min": 0.995834,
+            "triton_default_byte_match_max": 0.996073,
+            "ptx_cvt_byte_match_min": 0.999969,
+            "ptx_cvt_byte_match_max": 1.0,
+            "empty_batch_m0_ok": true,
+            "cuda_graph_deterministic": true
+          },
+          "cases": [
+            {
+              "case": "cpu_metrics_engine",
+              "cpu_metrics_engine_ok": true,
+              "saturation_ok": true,
+              "sample_bytes_hex": [
+                "0x0",
+                "0x38",
+                "0xb8",
+                "0x30",
+                "0x7e",
+                "0x7e",
+                "0xfe",
+                "0x3a",
+                "0x4"
+              ]
+            },
+            {
+              "case": "rmsnorm_dynamic_std_K3072",
+              "triton_default": {
+                "total_elements": 393216,
+                "exact_matches": 391636,
+                "mismatch_count": 1580,
+                "byte_match_rate": 0.9959818522135416,
+                "max_abs_diff": 32.0,
+                "max_scale_err": 4.656612873077393e-10
+              },
+              "ptx_cvt": {
+                "total_elements": 393216,
+                "exact_matches": 393204,
+                "mismatch_count": 12,
+                "byte_match_rate": 0.999969482421875,
+                "max_abs_diff": 16.0,
+                "max_scale_err": 4.656612873077393e-10
+              }
+            },
+            {
+              "case": "rmsnorm_dynamic_offset1p_K3072",
+              "triton_default": {
+                "total_elements": 393216,
+                "exact_matches": 391672,
+                "mismatch_count": 1544,
+                "byte_match_rate": 0.9960734049479166,
+                "max_abs_diff": 32.0,
+                "max_scale_err": 1.862645149230957e-09
+              },
+              "ptx_cvt": {
+                "total_elements": 393216,
+                "exact_matches": 393216,
+                "mismatch_count": 0,
+                "byte_match_rate": 1.0,
+                "max_abs_diff": 0.0,
+                "max_scale_err": 1.862645149230957e-09
+              }
+            },
+            {
+              "case": "rmsnorm_static_offset1p_K3072",
+              "triton_default": {
+                "total_elements": 393216,
+                "exact_matches": 391623,
+                "mismatch_count": 1593,
+                "byte_match_rate": 0.9959487915039062,
+                "max_abs_diff": 8.0,
+                "max_scale_err": 0.0
+              },
+              "ptx_cvt": {
+                "total_elements": 393216,
+                "exact_matches": 393216,
+                "mismatch_count": 0,
+                "byte_match_rate": 1.0,
+                "max_abs_diff": 0.0,
+                "max_scale_err": 0.0
+              }
+            },
+            {
+              "case": "silu_mul_dynamic_separate_K3072",
+              "triton_default": {
+                "total_elements": 393216,
+                "exact_matches": 391578,
+                "mismatch_count": 1638,
+                "byte_match_rate": 0.9958343505859375,
+                "max_abs_diff": 32.0,
+                "max_scale_err": 3.725290298461914e-09
+              },
+              "ptx_cvt": {
+                "total_elements": 393216,
+                "exact_matches": 393216,
+                "mismatch_count": 0,
+                "byte_match_rate": 1.0,
+                "max_abs_diff": 0.0,
+                "max_scale_err": 3.725290298461914e-09
+              }
+            },
+            {
+              "case": "silu_mul_dynamic_packed_K3072",
+              "triton_default": {
+                "total_elements": 393216,
+                "exact_matches": 391578,
+                "mismatch_count": 1638,
+                "byte_match_rate": 0.9958343505859375,
+                "max_abs_diff": 32.0,
+                "max_scale_err": 3.725290298461914e-09
+              },
+              "ptx_cvt": {
+                "total_elements": 393216,
+                "exact_matches": 393216,
+                "mismatch_count": 0,
+                "byte_match_rate": 1.0,
+                "max_abs_diff": 0.0,
+                "max_scale_err": 3.725290298461914e-09
+              }
+            },
+            {
+              "case": "empty_batch_M0",
+              "passed": true
+            },
+            {
+              "case": "cuda_graph_20_replay_determinism",
+              "replays": 20,
+              "cuda_graph_deterministic": true
+            }
+          ],
+          "findings": [
+            "Triton default FP8 cast exhibits FP32->FP16->E4M3 double rounding (99.58%-99.61% byte match vs FP32 ref); PTX cvt.rn.satfinite.e4m3x2.f32 achieves 99.9969%-100.0000%."
+          ],
+          "remediation": "Use SM89+ inline PTX cvt.rn.satfinite.e4m3x2.f32 inside fused FP8 quantization kernels to avoid Triton's FP32->FP16->E4M3 double rounding."
+        },
+        "p2p_batch_memcpy": {
+          "check_id": "p2p_batch_memcpy",
+          "status": "PASS",
+          "duration_ms": 134.81,
+          "summary": "4-branch fallback state machine (log_count=1/100), live P2P/pinned-host transfer, and cudaMemcpyBatchAsync ABI probe completed",
+          "metrics": {
+            "state_machine_ok": true,
+            "log_count_over_100_calls": 1,
+            "cuda_available": true,
+            "p2p_mode": "single_gpu_pinned_zero_copy",
+            "batch_probe_method": "ctypes",
+            "batch_probe_results": [
+              {
+                "stream": "default_stream",
+                "runtime_version": 12080,
+                "abi": "9-arg_cu12_8",
+                "error": 1,
+                "name": "cudaErrorInvalidValue"
+              },
+              {
+                "stream": "side_stream",
+                "runtime_version": 12080,
+                "abi": "9-arg_cu12_8",
+                "error": 0,
+                "name": "cudaSuccess"
+              }
+            ]
+          },
+          "cases": [
+            {
+              "case": "fallback_4branch_state_machine",
+              "state_machine_ok": true,
+              "branch_success_ok": true,
+              "branch_not_supported_ok": true,
+              "branch_998_latch_log_count": 1,
+              "branch_998_calls_total": 100,
+              "branch_998_batch_calls": 1,
+              "branch_998_ok": true,
+              "branch_newer_driver_ok": true,
+              "branch_invalid_value_rejected": true
+            },
+            {
+              "case": "live_p2p_or_pinned",
+              "device_count": 1,
+              "mode": "single_gpu_pinned_zero_copy",
+              "pinned_copy_ok": true
+            },
+            {
+              "case": "live_cuda_memcpy_batch_async",
+              "method": "ctypes",
+              "runtime_version": 12080,
+              "symbol_present": true,
+              "results": [
+                {
+                  "stream": "default_stream",
+                  "runtime_version": 12080,
+                  "abi": "9-arg_cu12_8",
+                  "error": 1,
+                  "name": "cudaErrorInvalidValue"
+                },
+                {
+                  "stream": "side_stream",
+                  "runtime_version": 12080,
+                  "abi": "9-arg_cu12_8",
+                  "error": 0,
+                  "name": "cudaSuccess"
+                }
+              ]
+            }
+          ],
+          "findings": [],
+          "remediation": null
+        }
+      },
+      "diagnostics": [
+        "Remote temp cleanup verified clean: /tmp/reliability_harness_30ca4b0cccc2"
+      ]
+    },
+    "ppu": {
+      "schema_version": "1.0",
+      "timestamp_utc": "2026-12-19T15:03:53.278119+00:00",
+      "host": "ppu",
+      "host_status": "BUSY",
+      "environment": {
+        "hostname": "<redacted-ppu-host>",
+        "os": "Linux-5.10.134-013.7.100.kangaroo.al8.x86_64-x86_64-with-glibc2.39",
+        "system": "Linux",
+        "release": "5.10.134-013.7.100.kangaroo.al8.x86_64",
+        "arch": "x86_64",
+        "cpu_count": 64,
+        "python_version": "3.12.7+gc",
+        "python_executable": "/opt/ac2/bin/python3",
+        "torch_version": "2.9.0+ali.10.ppu2.1.0.cu130",
+        "cuda_or_hggc_version": "13.0",
+        "triton_version": "3.5.0",
+        "cuda_available": false,
+        "device_count": 0,
+        "gpu_name": null,
+        "compute_capability": null,
+        "driver_version": null,
+        "ppu_sdk": "/usr/local/PPU_SDK"
+      },
+      "occupancy": [
+        {
+          "index": 0,
+          "name": "PPU-ZW810E",
+          "utilization_gpu_pct": 100,
+          "memory_used_mib": 58100,
+          "memory_total_mib": 98304,
+          "memory_free_mib": 40204
+        },
+        {
+          "index": 1,
+          "name": "PPU-ZW810E",
+          "utilization_gpu_pct": 100,
+          "memory_used_mib": 58928,
+          "memory_total_mib": 98304,
+          "memory_free_mib": 39376
+        },
+        {
+          "index": 2,
+          "name": "PPU-ZW810E",
+          "utilization_gpu_pct": 100,
+          "memory_used_mib": 58508,
+          "memory_total_mib": 98304,
+          "memory_free_mib": 39796
+        },
+        {
+          "index": 3,
+          "name": "PPU-ZW810E",
+          "utilization_gpu_pct": 100,
+          "memory_used_mib": 59098,
+          "memory_total_mib": 98304,
+          "memory_free_mib": 39206
+        },
+        {
+          "index": 4,
+          "name": "PPU-ZW810E",
+          "utilization_gpu_pct": 100,
+          "memory_used_mib": 58604,
+          "memory_total_mib": 98304,
+          "memory_free_mib": 39700
+        },
+        {
+          "index": 5,
+          "name": "PPU-ZW810E",
+          "utilization_gpu_pct": 100,
+          "memory_used_mib": 74849,
+          "memory_total_mib": 98304,
+          "memory_free_mib": 23455
+        },
+        {
+          "index": 6,
+          "name": "PPU-ZW810E",
+          "utilization_gpu_pct": 100,
+          "memory_used_mib": 59219,
+          "memory_total_mib": 98304,
+          "memory_free_mib": 39085
+        },
+        {
+          "index": 7,
+          "name": "PPU-ZW810E",
+          "utilization_gpu_pct": 100,
+          "memory_used_mib": 75283,
+          "memory_total_mib": 98304,
+          "memory_free_mib": 23021
+        }
+      ],
+      "checks": {
+        "cudagraph_uaf": {
+          "check_id": "cudagraph_uaf",
+          "status": "SKIPPED",
+          "duration_ms": 1.41,
+          "summary": "CPU pool invariants passed; CUDA Graph replay skipped (BUSY: all GPUs above occupancy threshold)",
+          "metrics": {
+            "cpu_pool_invariants_ok": true,
+            "cuda_available": false,
+            "skip_reason": "BUSY: all GPUs above occupancy threshold"
+          },
+          "cases": [
+            {
+              "case": "cpu_pool_invariants",
+              "backend": "torch",
+              "cpu_pool_invariants_ok": true,
+              "oversized_resize_rejected": true,
+              "oversized_view_rejected": true,
+              "pointer_preserved": true,
+              "unlocked_grow_ok": true
+            }
+          ],
+          "findings": [],
+          "remediation": null
+        },
+        "cross_stream_hang": {
+          "check_id": "cross_stream_hang",
+          "status": "SKIPPED",
+          "duration_ms": 0.0,
+          "summary": "Cross-stream hang matrix skipped (BUSY: all GPUs above occupancy threshold)",
+          "metrics": {
+            "skip_reason": "BUSY: all GPUs above occupancy threshold"
+          },
+          "cases": [],
+          "findings": [],
+          "remediation": null
+        },
+        "fp8_exactness": {
+          "check_id": "fp8_exactness",
+          "status": "SKIPPED",
+          "duration_ms": 0.07,
+          "summary": "CPU FP8 metrics engine passed; GPU/PTX sub-cases skipped (BUSY: all GPUs above occupancy threshold)",
+          "metrics": {
+            "cpu_metrics_engine_ok": true,
+            "skip_reason": "BUSY: all GPUs above occupancy threshold"
+          },
+          "cases": [
+            {
+              "case": "cpu_metrics_engine",
+              "cpu_metrics_engine_ok": true,
+              "saturation_ok": true,
+              "sample_bytes_hex": [
+                "0x0",
+                "0x38",
+                "0xb8",
+                "0x30",
+                "0x7e",
+                "0x7e",
+                "0xfe",
+                "0x3a",
+                "0x4"
+              ]
+            }
+          ],
+          "findings": [],
+          "remediation": null
+        },
+        "p2p_batch_memcpy": {
+          "check_id": "p2p_batch_memcpy",
+          "status": "SKIPPED",
+          "duration_ms": 0.09,
+          "summary": "4-branch fallback & log-storm state machine passed (log_count=1 over 100 calls); live GPU P2P/batch probe skipped (BUSY: all GPUs above occupancy threshold)",
+          "metrics": {
+            "state_machine_ok": true,
+            "log_count_over_100_calls": 1,
+            "cuda_available": false,
+            "skip_reason": "BUSY: all GPUs above occupancy threshold"
+          },
+          "cases": [
+            {
+              "case": "fallback_4branch_state_machine",
+              "state_machine_ok": true,
+              "branch_success_ok": true,
+              "branch_not_supported_ok": true,
+              "branch_998_latch_log_count": 1,
+              "branch_998_calls_total": 100,
+              "branch_998_batch_calls": 1,
+              "branch_998_ok": true,
+              "branch_newer_driver_ok": true,
+              "branch_invalid_value_rejected": true
+            }
+          ],
+          "findings": [],
+          "remediation": null
+        }
+      },
+      "diagnostics": [
+        "All 8 GPUs on ppu are busy; GPU checks skipped and only pure-CPU policy checks executed.",
+        "GPU sub-checks skipped: BUSY: all GPUs above occupancy threshold",
+        "Remote temp cleanup verified clean: /tmp/reliability_harness_80bba49d8b82"
+      ]
+    }
+  }
+}

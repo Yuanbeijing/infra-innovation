@@ -1,0 +1,174 @@
+{
+  "fetched_at_utc": "2026-12-19T14:55:11Z",
+  "source": "https://api.github.com/repos/vllm-project/vllm/issues/73655",
+  "issue": {
+    "number": 73655,
+    "title": "[RFC]: Attention-Only Selective Vision KV Eviction for Hybrid (GDN/Mamba + FA) Multimodal Agents",
+    "state": "open",
+    "html_url": "https://github.com/vllm-project/vllm/issues/73655",
+    "user": "chenchaoxu7575",
+    "created_at": "2026-12-11T13:11:43Z",
+    "updated_at": "2026-12-11T19:06:47Z",
+    "closed_at": null,
+    "labels": [
+      "multi-modality"
+    ],
+    "is_pull_request": false,
+    "pull_request_urls": null,
+    "comments_count": 1,
+    "body": "### Motivation.\n\nMulti-turn multimodal agents—such as embodied / robotics VLM planners and long-horizon GUI/tool agents—append multiple camera or screen frames across 15–50+ turns. Hybrid architectures such as **`Qwen/Qwen3.8-27B-FP8`** (**48 Gated DeltaNet `linear_attention` layers + 16 `full_attention` layers**) are attractive for local serving because recurrent layers hold constant-size state while only a quarter of layers allocate KV cache. Even so, historical image tokens still accumulate in the 16 Full-Attention (FA) layers and become a primary memory bottleneck.\n\nClient-side history trimming (dropping old images from the prompt) breaks the prefix hash chain from the first changed block, forces suffix re-prefill, and degrades output quality because recurrent layers lose access to historical frames. Conversely, **keeping the 48 GDN recurrent states untouched at the edit instant while evicting only expired visual tokens from the 16 FA layers** (preserving original 3D M-RoPE coordinates + delta, with zero eviction-induced prefill recomputation) dramatically lowers distortion and frees substantial FA KV memory.\n\n#### 1. Empirical Evidence (HF Prototype on `Qwen/Qwen3.8-27B-FP8`)\n\n- **Quality probe** (4 overlapping snapshots from 2 multi-turn robotics trajectories, 41,760–76,888 prompt tokens, 13.1%–53.4% image-pad tokens; `Qwen3.8-27B-FP8` dequantized to BF16 in HF; mean `KL(full || policy)` in nats per assistant token across 478 teacher-forced assistant tokens, with 255 tool-call tokens as a subset; 1/4 snapshots had no expired frames at `W = 4`):\n\n| Policy (Recent Observation Window `W`) | Masked Image-Pad Occurrences (Pooled) | All-Token Mean KL (nats) | Tool-Call Mean KL (nats) | Tool Top-1 Agreement (vs. Full) | Parsed Greedy Name+Args (vs. Full) |\n| --- | ---: | ---: | ---: | ---: | ---: |\n| Full History (`W = ∞`) | 0 / 77,760 (0.0%) | 0.00000 | 0.00000 | 255/255 (100.0%) | 4/4 |\n| **Hybrid FA-Only FIFO (`W = 4`)** | **46,208 / 77,760 (59.4%)** | **0.00137** | **0.00016** | **255/255 (100.0%)** | **4/4** |\n| **Hybrid FA-Only FIFO (`W = 2`)** | **61,952 / 77,760 (79.7%)** | **0.00286** | **0.00029** | **255/255 (100.0%)** | **3/4** |\n| **Hybrid FA-Only FIFO (`W = 1`)** | **70,400 / 77,760 (90.5%)** | **0.00530** | **0.00047** | **255/255 (100.0%)** | **3/4** |\n| Client Image Drop + Recompute (`W = 4`) | 59.4% | 0.00439 *(3.2×)* | 0.00052 | 255/255 (100.0%) | 3/4 |\n| Client Image Drop + Recompute (`W = 2`) | 79.7% | 0.01129 *(3.9×)* | 0.00126 | 253/255 (99.2%) | 3/4 |\n| Client Image Drop + Recompute (`W = 1`) | 90.5% | 0.03851 *(7.3×)* | 0.00144 | 253/255 (99.2%) | 2/4 |\n\n*(Note: client-side deletion also shifts positions and recomputes the shortened prompt, so the 3.2×–7.3× ratios reflect total end-to-end drift rather than a GDN-only ablation.)*\n\n- **Peak prefill FA K/V backing bytes** (HF BF16 incremental dense-gather prototype; measures resident FA K/V backing bytes, not total GPU HBM or vLLM pages freed; FP8 KV halves raw payload arithmetically at identical geometry; **zero additional prefill caused by eviction**):\n  - **Tool-harness + heavy ICL** (24 turns, replay peak 77,421 tok; 1 trace-induced reset of 75,822 tok in every arm): `4,838.81 MiB` → **`2,896.62 MiB (-40.1%)`** at `W = 4`, **`2,632.62 MiB (-45.6%)`** at `W = 2`.\n  - **Direct-action multi-view** (22 turns, 44 frames; 0 resets in every arm): `2,294.25 MiB` → **`1,749.75 MiB (-23.7%)`** at `W = 4`, **`1,685.75 MiB (-26.5%)`** at `W = 2`.\n  - **Text-heavy negative control** (32 turns, <5% vision; 1 trace-induced reset of 54,145 tok in every arm): `4,349.44 MiB` → `4,293.19 MiB (-1.3%)` / `4,218.19 MiB (-3.0%)`.\n- **Physical gather vs. dense `-inf` mask check**: On a 41,760-token prompt, physical gather matched **100% greedy token IDs** (`121/121` at `W = 4`, `115/115` at `W = 2`) and exact 3D M-RoPE coordinates while freeing `588 / 852 MiB`, though both cells failed a strict `<1e-4` mean-KL gate (`0.000400 / 0.000385`; an unpruned incremental vs. cold-prefill control on a separate 18,145-token prompt measured `0.000205`).\n\n#### 2. Critical vLLM Gap: Whole-Block Reclamation Yields **0%** at Hybrid Page Size `B = 1,568`\n\nIn our `vLLM 0.28.0` FP8-KV configurations with prefix caching and `mamba_cache_mode=align` (before `#63830` removed the explicit CLI setting; page enlargement to fit recurrent-state alignment remains in `vllm/platforms/interface.py`), `Qwen3.8-27B-FP8` resolved Full-Attention block sizes of **`1,568 / 1,600 / 1,648` tokens** (no-draft / MTP `k=3` / DFlash2 `k=7`).\n\nIn real multi-camera traces, every uninterrupted image-pad span is **64 or 1,024 tokens**, separated by retained text between image spans. Computing the layout upper bound `sum(max(0, floor(b/B) - ceil(a/B)))` for fully covered pages across the 46,208 expired image-pad tokens (`18 × 64 + 44 × 1,024`, pooled at `W = 4`):\n\n| FA Allocator Page Size `B` | Fully-Covered Eligible Pages | Eligible Expired Image Tokens (Layout Upper Bound) |\n| ---: | ---: | ---: |\n| **1,568** *(Hybrid aligned)* | **0** | **0 / 46,208 (0.0%)** |\n| 528 | 42 | 22,176 / 46,208 (48.0%) |\n| 128 | 308 | 39,424 / 46,208 (85.3%) |\n| 64 | 660 | 42,240 / 46,208 (91.4%) |\n\nAt `B = 1,568`, whole-block eligibility is **0% even at `W = 2` and `W = 1`**.\n\n#### 3. Gap Relative to Existing vLLM RFCs & PRs\n\n- **KV Context Editing (`#58537`)**: Mentions Hybrid FA-only masking as a future validation milestone, but v1 scope addresses whole eligible tool/assistant text messages or character spans (not image parts in user/tool turns) and relies on whole-block skipping without addressing Hybrid large-page geometry.\n- **Bounded-Memory Video Sessions (`#51948`, `#53871`, `#53876`, `#53879`)**: `#53871` compacts block lists for a **single dense Full-Attention KV group** only; `#53879` requires one active dense FA session, bypasses prefix sharing, rejects speculative decoding, and periodically replays retained context.\n- **Hybrid Prefix-Cache & Offload RFCs (`#64150`, `#66844`, `#72123`, `#57111`)**: Address eviction ordering of *completed* reusable blocks, exact-end Mamba checkpoints, host offload tiering, or cache-gap repair—not permanent online eviction of expired visual tokens in an active Hybrid session.\n- **R-SWA (`#46564`)**: Merged fixed-index `null_block` reclamation, but relies on a model-defined OCR attention mask that already excludes the gap.\n- **Pre-prefill Visual Reduction (`#22980` EVS, `#47750` VidCom2, `#72503` PéPITE)**: Compress incoming vision features *before* decoder prefill; orthogonal to reclaiming already-resident historical visual KV.\n\n---\n\n### Proposed Change.\n\nIntroduce an opt-in, **Hybrid FA-only selective visual KV eviction** path in vLLM V1 with a narrow, falsifiable Milestone 1 scope before generalizing to multi-session sharing or speculative decoding.\n\n#### 1. Core Semantics & Invariants (Milestone 1)\n\n1. **Strict Hybrid Group Isolation at Edit Instant**: Eviction mutates only `FullAttention` KV group(s). `Mamba` / `GDN` recurrent and conv states remain bitwise untouched at the edit instant (no rewinding or re-prefill).\n2. **Exact Observation-Boundary Activation**: Eviction triggers at an exact logical token boundary—specifically, the last image pad of a newly appended observation is processed under the prior policy, and the *next* query attends to the evicted cache.\n3. **Separate Logical, Storage, and Rotary Coordinates (Zero K Re-Rotation)**: Keep logical token count, physical FA storage offset, and 3D M-RoPE coordinates strictly separate. Surviving keys keep their original rotary embeddings; subsequent text decode continues using `original_token_index + mrope_delta`.\n4. **Explicit Prefix-Cache & Preemption Contract**:\n   - An unchanged protected static prefix (e.g., system prompt, tools, ICL examples) remains ordinarily hashable and shareable across requests.\n   - Newly computed, edit-dependent FA KV and GDN states after the first active edit are marked **request/session-private across all affected groups** (never published under ordinary prefix hashes, since two sessions with identical final tokens and final edit masks can diverge if they activated edits at different turns).\n   - **Preemption / rewrite / abort**: In Milestone 1, preempting an edited live session either restarts from the last unedited prefix or is explicitly rejected/disabled until edit-schedule replay or checkpointing is supported. Unsupported backends, speculative decoding, and stateless suffix reuse are explicitly rejected at startup/request validation in Milestone 1.\n\n#### 2. Physical Reclamation: Two Candidate Designs (Seeking Maintainer Direction)\n\nBecause `B = 1,568` yields 0% whole-block reclamation on interleaved image/text turns, Milestone 1 must choose one of two real-reclamation mechanisms (a smaller kernel tile alone does not change allocator reclamation, and moving slots within a single page frees no pages):\n\n- **Option A — Decoupled Smaller FA Allocator Pages + Explicit Interior Visibility**:\n  - Allow FA groups in Hybrid models to allocate smaller independent pages (e.g., `B = 64` or `128`, recovering 85%–91% of expired visual rows on our trace) decoupled from Mamba/GDN state-sized pages.\n  - Because an interior `null_block` is **not** a portable FA mask across FlashAttention / FlashInfer / Triton, and `GPUModelRunner`'s ordinary running-request update appends rather than replacing middle entries, pair page release with (i) explicit interior block/range visibility masking in one initial supported FA backend, (ii) explicit worker block-table row update / sync before physical page reuse, and (iii) releasing a page to `BlockPool` only when its last reference drops.\n- **Option B — Cross-Page Physical Slot Compaction on FA Layers**:\n  - Keep existing Hybrid page sizing unchanged; at observation boundaries, run a lightweight per-layer Triton/CUDA compaction pass that packs surviving FA K/V slots contiguously across the sequence's FA pages and releases emptied tail pages back to `BlockPool`.\n  - Requires zero interior hole masks in attention kernels (ordinary contiguous `seq_lens` works across all FA backends) and reclaims **100%** of expired visual tokens regardless of `B`, at the cost of a small observation-boundary copy kernel plus explicit worker table update.\n\n#### 3. Proposed Request Extension (Milestone 1)\n\nHave the caller identify protected prefix boundaries and observation groups (since grouping conventions cannot be inferred from `mm_positions` alone), while the server resolves exact image-pad token spans after chat-template rendering and image expansion:\n\n- Extend persistent streaming sessions (`#28973`) or an explicit session handle with a structured eviction policy (`hybrid_fa_only_vision_fifo`: `keep_recent_observations`, `protected_prefix_messages`, `evict_modalities=[\"image\"]`), keeping compatibility with `#58537`'s broader `kv_edit` naming where appropriate.\n\n#### 4. Falsifiable Validation Plan\n\n1. **Correctness vs. Time-Aware Dense `-inf` Reference**: Compare both decode and multi-token append against a dense time-aware `-inf` attention mask across: disjoint visual holes, mixed text+image boundary pages, worker block-table replacement/rebuild, last-reference page release, and two concurrent sessions sharing an unchanged static prefix.\n2. **Separated Accounting Metrics**: Report **masked rows**, **rows actually read by FA kernels**, **physical pages reusable by another request**, and **total KV pool capacity** separately.\n3. **Minimal Sanitized Fixture**: We can contribute an offset-only sanitized fixture (token span offsets, observation group IDs, and expected eligible page counts across `B = 64 / 128 / 528 / 1,568`) with no proprietary conversation content.\n\n---\n\n### Feedback Period.\n\n2 weeks (seeking maintainer direction on **Option A: decoupled FA allocator `block_size`** vs. **Option B: cross-page FA slot compaction**, and alignment with `#58537` and `#53871`).\n\n---\n\n### CC List.\n\nN/A\n\n---\n\n### Any Other Things.\n\n- Related RFCs / PRs: `#58537` (KV Context Editing), `#51948` / `#53871` (live block-range eviction), `#46564` (`RSWAManager`), `#64150` / `#66844` / `#72123` (Hybrid KV eviction & checkpointing).\n- Note: We previously posted a brief summary of the `B = 1,568` counterexample on `#58537` before opening this dedicated RFC for the Hybrid multimodal page-geometry and reclamation design.\n\n### Before submitting a new issue...\n\n- [x] Make sure you already searched for relevant issues, and asked the chatbot living at the bottom right corner of the [documentation page](https://docs.vllm.ai/en/latest/), which can answer lots of frequently asked questions.\n"
+  },
+  "raw_issue": {
+    "url": "https://api.github.com/repos/vllm-project/vllm/issues/73655",
+    "repository_url": "https://api.github.com/repos/vllm-project/vllm",
+    "labels_url": "https://api.github.com/repos/vllm-project/vllm/issues/73655/labels{/name}",
+    "comments_url": "https://api.github.com/repos/vllm-project/vllm/issues/73655/comments",
+    "events_url": "https://api.github.com/repos/vllm-project/vllm/issues/73655/events",
+    "html_url": "https://github.com/vllm-project/vllm/issues/73655",
+    "id": 6945304039,
+    "node_id": "I_kwDOI7xefs8AAAABnfjt5w",
+    "number": 73655,
+    "title": "[RFC]: Attention-Only Selective Vision KV Eviction for Hybrid (GDN/Mamba + FA) Multimodal Agents",
+    "user": {
+      "login": "chenchaoxu7575",
+      "id": 205573859,
+      "node_id": "U_kgDODEDO4w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/205573859?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/chenchaoxu7575",
+      "html_url": "https://github.com/chenchaoxu7575",
+      "followers_url": "https://api.github.com/users/chenchaoxu7575/followers",
+      "following_url": "https://api.github.com/users/chenchaoxu7575/following{/other_user}",
+      "gists_url": "https://api.github.com/users/chenchaoxu7575/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/chenchaoxu7575/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/chenchaoxu7575/subscriptions",
+      "organizations_url": "https://api.github.com/users/chenchaoxu7575/orgs",
+      "repos_url": "https://api.github.com/users/chenchaoxu7575/repos",
+      "events_url": "https://api.github.com/users/chenchaoxu7575/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/chenchaoxu7575/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "labels": [
+      {
+        "id": 8254826316,
+        "node_id": "LA_kwDOI7xefs8AAAAB7AanTA",
+        "url": "https://api.github.com/repos/vllm-project/vllm/labels/multi-modality",
+        "name": "multi-modality",
+        "color": "285D9C",
+        "default": false,
+        "description": "Related to multi-modality (#4194)",
+        "archived_at": null,
+        "archived_by": null
+      }
+    ],
+    "state": "open",
+    "locked": false,
+    "assignees": [],
+    "milestone": null,
+    "comments": 1,
+    "created_at": "2026-12-11T13:11:43Z",
+    "updated_at": "2026-12-11T19:06:47Z",
+    "closed_at": null,
+    "assignee": null,
+    "author_association": "NONE",
+    "issue_field_values": [],
+    "type": null,
+    "status": {
+      "id": 2,
+      "name": "Backlog",
+      "category": "backlog"
+    },
+    "active_lock_reason": null,
+    "sub_issues_summary": {
+      "total": 0,
+      "completed": 0,
+      "percent_completed": 0
+    },
+    "issue_dependencies_summary": {
+      "blocked_by": 0,
+      "total_blocked_by": 0,
+      "blocking": 0,
+      "total_blocking": 0
+    },
+    "body": "### Motivation.\n\nMulti-turn multimodal agents—such as embodied / robotics VLM planners and long-horizon GUI/tool agents—append multiple camera or screen frames across 15–50+ turns. Hybrid architectures such as **`Qwen/Qwen3.8-27B-FP8`** (**48 Gated DeltaNet `linear_attention` layers + 16 `full_attention` layers**) are attractive for local serving because recurrent layers hold constant-size state while only a quarter of layers allocate KV cache. Even so, historical image tokens still accumulate in the 16 Full-Attention (FA) layers and become a primary memory bottleneck.\n\nClient-side history trimming (dropping old images from the prompt) breaks the prefix hash chain from the first changed block, forces suffix re-prefill, and degrades output quality because recurrent layers lose access to historical frames. Conversely, **keeping the 48 GDN recurrent states untouched at the edit instant while evicting only expired visual tokens from the 16 FA layers** (preserving original 3D M-RoPE coordinates + delta, with zero eviction-induced prefill recomputation) dramatically lowers distortion and frees substantial FA KV memory.\n\n#### 1. Empirical Evidence (HF Prototype on `Qwen/Qwen3.8-27B-FP8`)\n\n- **Quality probe** (4 overlapping snapshots from 2 multi-turn robotics trajectories, 41,760–76,888 prompt tokens, 13.1%–53.4% image-pad tokens; `Qwen3.8-27B-FP8` dequantized to BF16 in HF; mean `KL(full || policy)` in nats per assistant token across 478 teacher-forced assistant tokens, with 255 tool-call tokens as a subset; 1/4 snapshots had no expired frames at `W = 4`):\n\n| Policy (Recent Observation Window `W`) | Masked Image-Pad Occurrences (Pooled) | All-Token Mean KL (nats) | Tool-Call Mean KL (nats) | Tool Top-1 Agreement (vs. Full) | Parsed Greedy Name+Args (vs. Full) |\n| --- | ---: | ---: | ---: | ---: | ---: |\n| Full History (`W = ∞`) | 0 / 77,760 (0.0%) | 0.00000 | 0.00000 | 255/255 (100.0%) | 4/4 |\n| **Hybrid FA-Only FIFO (`W = 4`)** | **46,208 / 77,760 (59.4%)** | **0.00137** | **0.00016** | **255/255 (100.0%)** | **4/4** |\n| **Hybrid FA-Only FIFO (`W = 2`)** | **61,952 / 77,760 (79.7%)** | **0.00286** | **0.00029** | **255/255 (100.0%)** | **3/4** |\n| **Hybrid FA-Only FIFO (`W = 1`)** | **70,400 / 77,760 (90.5%)** | **0.00530** | **0.00047** | **255/255 (100.0%)** | **3/4** |\n| Client Image Drop + Recompute (`W = 4`) | 59.4% | 0.00439 *(3.2×)* | 0.00052 | 255/255 (100.0%) | 3/4 |\n| Client Image Drop + Recompute (`W = 2`) | 79.7% | 0.01129 *(3.9×)* | 0.00126 | 253/255 (99.2%) | 3/4 |\n| Client Image Drop + Recompute (`W = 1`) | 90.5% | 0.03851 *(7.3×)* | 0.00144 | 253/255 (99.2%) | 2/4 |\n\n*(Note: client-side deletion also shifts positions and recomputes the shortened prompt, so the 3.2×–7.3× ratios reflect total end-to-end drift rather than a GDN-only ablation.)*\n\n- **Peak prefill FA K/V backing bytes** (HF BF16 incremental dense-gather prototype; measures resident FA K/V backing bytes, not total GPU HBM or vLLM pages freed; FP8 KV halves raw payload arithmetically at identical geometry; **zero additional prefill caused by eviction**):\n  - **Tool-harness + heavy ICL** (24 turns, replay peak 77,421 tok; 1 trace-induced reset of 75,822 tok in every arm): `4,838.81 MiB` → **`2,896.62 MiB (-40.1%)`** at `W = 4`, **`2,632.62 MiB (-45.6%)`** at `W = 2`.\n  - **Direct-action multi-view** (22 turns, 44 frames; 0 resets in every arm): `2,294.25 MiB` → **`1,749.75 MiB (-23.7%)`** at `W = 4`, **`1,685.75 MiB (-26.5%)`** at `W = 2`.\n  - **Text-heavy negative control** (32 turns, <5% vision; 1 trace-induced reset of 54,145 tok in every arm): `4,349.44 MiB` → `4,293.19 MiB (-1.3%)` / `4,218.19 MiB (-3.0%)`.\n- **Physical gather vs. dense `-inf` mask check**: On a 41,760-token prompt, physical gather matched **100% greedy token IDs** (`121/121` at `W = 4`, `115/115` at `W = 2`) and exact 3D M-RoPE coordinates while freeing `588 / 852 MiB`, though both cells failed a strict `<1e-4` mean-KL gate (`0.000400 / 0.000385`; an unpruned incremental vs. cold-prefill control on a separate 18,145-token prompt measured `0.000205`).\n\n#### 2. Critical vLLM Gap: Whole-Block Reclamation Yields **0%** at Hybrid Page Size `B = 1,568`\n\nIn our `vLLM 0.28.0` FP8-KV configurations with prefix caching and `mamba_cache_mode=align` (before `#63830` removed the explicit CLI setting; page enlargement to fit recurrent-state alignment remains in `vllm/platforms/interface.py`), `Qwen3.8-27B-FP8` resolved Full-Attention block sizes of **`1,568 / 1,600 / 1,648` tokens** (no-draft / MTP `k=3` / DFlash2 `k=7`).\n\nIn real multi-camera traces, every uninterrupted image-pad span is **64 or 1,024 tokens**, separated by retained text between image spans. Computing the layout upper bound `sum(max(0, floor(b/B) - ceil(a/B)))` for fully covered pages across the 46,208 expired image-pad tokens (`18 × 64 + 44 × 1,024`, pooled at `W = 4`):\n\n| FA Allocator Page Size `B` | Fully-Covered Eligible Pages | Eligible Expired Image Tokens (Layout Upper Bound) |\n| ---: | ---: | ---: |\n| **1,568** *(Hybrid aligned)* | **0** | **0 / 46,208 (0.0%)** |\n| 528 | 42 | 22,176 / 46,208 (48.0%) |\n| 128 | 308 | 39,424 / 46,208 (85.3%) |\n| 64 | 660 | 42,240 / 46,208 (91.4%) |\n\nAt `B = 1,568`, whole-block eligibility is **0% even at `W = 2` and `W = 1`**.\n\n#### 3. Gap Relative to Existing vLLM RFCs & PRs\n\n- **KV Context Editing (`#58537`)**: Mentions Hybrid FA-only masking as a future validation milestone, but v1 scope addresses whole eligible tool/assistant text messages or character spans (not image parts in user/tool turns) and relies on whole-block skipping without addressing Hybrid large-page geometry.\n- **Bounded-Memory Video Sessions (`#51948`, `#53871`, `#53876`, `#53879`)**: `#53871` compacts block lists for a **single dense Full-Attention KV group** only; `#53879` requires one active dense FA session, bypasses prefix sharing, rejects speculative decoding, and periodically replays retained context.\n- **Hybrid Prefix-Cache & Offload RFCs (`#64150`, `#66844`, `#72123`, `#57111`)**: Address eviction ordering of *completed* reusable blocks, exact-end Mamba checkpoints, host offload tiering, or cache-gap repair—not permanent online eviction of expired visual tokens in an active Hybrid session.\n- **R-SWA (`#46564`)**: Merged fixed-index `null_block` reclamation, but relies on a model-defined OCR attention mask that already excludes the gap.\n- **Pre-prefill Visual Reduction (`#22980` EVS, `#47750` VidCom2, `#72503` PéPITE)**: Compress incoming vision features *before* decoder prefill; orthogonal to reclaiming already-resident historical visual KV.\n\n---\n\n### Proposed Change.\n\nIntroduce an opt-in, **Hybrid FA-only selective visual KV eviction** path in vLLM V1 with a narrow, falsifiable Milestone 1 scope before generalizing to multi-session sharing or speculative decoding.\n\n#### 1. Core Semantics & Invariants (Milestone 1)\n\n1. **Strict Hybrid Group Isolation at Edit Instant**: Eviction mutates only `FullAttention` KV group(s). `Mamba` / `GDN` recurrent and conv states remain bitwise untouched at the edit instant (no rewinding or re-prefill).\n2. **Exact Observation-Boundary Activation**: Eviction triggers at an exact logical token boundary—specifically, the last image pad of a newly appended observation is processed under the prior policy, and the *next* query attends to the evicted cache.\n3. **Separate Logical, Storage, and Rotary Coordinates (Zero K Re-Rotation)**: Keep logical token count, physical FA storage offset, and 3D M-RoPE coordinates strictly separate. Surviving keys keep their original rotary embeddings; subsequent text decode continues using `original_token_index + mrope_delta`.\n4. **Explicit Prefix-Cache & Preemption Contract**:\n   - An unchanged protected static prefix (e.g., system prompt, tools, ICL examples) remains ordinarily hashable and shareable across requests.\n   - Newly computed, edit-dependent FA KV and GDN states after the first active edit are marked **request/session-private across all affected groups** (never published under ordinary prefix hashes, since two sessions with identical final tokens and final edit masks can diverge if they activated edits at different turns).\n   - **Preemption / rewrite / abort**: In Milestone 1, preempting an edited live session either restarts from the last unedited prefix or is explicitly rejected/disabled until edit-schedule replay or checkpointing is supported. Unsupported backends, speculative decoding, and stateless suffix reuse are explicitly rejected at startup/request validation in Milestone 1.\n\n#### 2. Physical Reclamation: Two Candidate Designs (Seeking Maintainer Direction)\n\nBecause `B = 1,568` yields 0% whole-block reclamation on interleaved image/text turns, Milestone 1 must choose one of two real-reclamation mechanisms (a smaller kernel tile alone does not change allocator reclamation, and moving slots within a single page frees no pages):\n\n- **Option A — Decoupled Smaller FA Allocator Pages + Explicit Interior Visibility**:\n  - Allow FA groups in Hybrid models to allocate smaller independent pages (e.g., `B = 64` or `128`, recovering 85%–91% of expired visual rows on our trace) decoupled from Mamba/GDN state-sized pages.\n  - Because an interior `null_block` is **not** a portable FA mask across FlashAttention / FlashInfer / Triton, and `GPUModelRunner`'s ordinary running-request update appends rather than replacing middle entries, pair page release with (i) explicit interior block/range visibility masking in one initial supported FA backend, (ii) explicit worker block-table row update / sync before physical page reuse, and (iii) releasing a page to `BlockPool` only when its last reference drops.\n- **Option B — Cross-Page Physical Slot Compaction on FA Layers**:\n  - Keep existing Hybrid page sizing unchanged; at observation boundaries, run a lightweight per-layer Triton/CUDA compaction pass that packs surviving FA K/V slots contiguously across the sequence's FA pages and releases emptied tail pages back to `BlockPool`.\n  - Requires zero interior hole masks in attention kernels (ordinary contiguous `seq_lens` works across all FA backends) and reclaims **100%** of expired visual tokens regardless of `B`, at the cost of a small observation-boundary copy kernel plus explicit worker table update.\n\n#### 3. Proposed Request Extension (Milestone 1)\n\nHave the caller identify protected prefix boundaries and observation groups (since grouping conventions cannot be inferred from `mm_positions` alone), while the server resolves exact image-pad token spans after chat-template rendering and image expansion:\n\n- Extend persistent streaming sessions (`#28973`) or an explicit session handle with a structured eviction policy (`hybrid_fa_only_vision_fifo`: `keep_recent_observations`, `protected_prefix_messages`, `evict_modalities=[\"image\"]`), keeping compatibility with `#58537`'s broader `kv_edit` naming where appropriate.\n\n#### 4. Falsifiable Validation Plan\n\n1. **Correctness vs. Time-Aware Dense `-inf` Reference**: Compare both decode and multi-token append against a dense time-aware `-inf` attention mask across: disjoint visual holes, mixed text+image boundary pages, worker block-table replacement/rebuild, last-reference page release, and two concurrent sessions sharing an unchanged static prefix.\n2. **Separated Accounting Metrics**: Report **masked rows**, **rows actually read by FA kernels**, **physical pages reusable by another request**, and **total KV pool capacity** separately.\n3. **Minimal Sanitized Fixture**: We can contribute an offset-only sanitized fixture (token span offsets, observation group IDs, and expected eligible page counts across `B = 64 / 128 / 528 / 1,568`) with no proprietary conversation content.\n\n---\n\n### Feedback Period.\n\n2 weeks (seeking maintainer direction on **Option A: decoupled FA allocator `block_size`** vs. **Option B: cross-page FA slot compaction**, and alignment with `#58537` and `#53871`).\n\n---\n\n### CC List.\n\nN/A\n\n---\n\n### Any Other Things.\n\n- Related RFCs / PRs: `#58537` (KV Context Editing), `#51948` / `#53871` (live block-range eviction), `#46564` (`RSWAManager`), `#64150` / `#66844` / `#72123` (Hybrid KV eviction & checkpointing).\n- Note: We previously posted a brief summary of the `B = 1,568` counterexample on `#58537` before opening this dedicated RFC for the Hybrid multimodal page-geometry and reclamation design.\n\n### Before submitting a new issue...\n\n- [x] Make sure you already searched for relevant issues, and asked the chatbot living at the bottom right corner of the [documentation page](https://docs.vllm.ai/en/latest/), which can answer lots of frequently asked questions.\n",
+    "closed_by": null,
+    "reactions": {
+      "url": "https://api.github.com/repos/vllm-project/vllm/issues/73655/reactions",
+      "total_count": 0,
+      "+1": 0,
+      "-1": 0,
+      "laugh": 0,
+      "hooray": 0,
+      "confused": 0,
+      "heart": 0,
+      "rocket": 0,
+      "eyes": 0
+    },
+    "timeline_url": "https://api.github.com/repos/vllm-project/vllm/issues/73655/timeline",
+    "performed_via_github_app": null,
+    "state_reason": null,
+    "pinned_comment": null
+  },
+  "comments": [
+    {
+      "id": 7631619782,
+      "html_url": "https://github.com/vllm-project/vllm/issues/73655#issuecomment-7631619782",
+      "user": "cloudgpuapp",
+      "created_at": "2026-12-11T19:06:47Z",
+      "updated_at": "2026-12-11T19:06:47Z",
+      "author_association": "NONE",
+      "body": "This is a very clear empirical breakdown — especially the page-size table showing that at the hybrid-aligned `B = 1,568`, whole-block reclamation drops to 0% even when ~60% of visual tokens are eligible for eviction.\n\nA couple of practical implementation points worth factoring into Milestone 1:\n1. **Decoupling FA block granularity from the hybrid alignment factor**: If the FA KV pool uses smaller sub-blocks (e.g., 64 or 128 tokens, which your table shows already recovers 85–91% of eligible image tokens) while the recurrent GDN state continues to be checkpointed only at turn/snapshot boundaries, you avoid needing intra-block compaction in the first milestone and keep the FlashAttention/PagedAttention block table layout untouched.\n2. **Prefix-cache key isolation**: Once a request has had historical visual blocks evicted from FA layers (while retaining the full GDN recurrent state), its effective prefix state is no longer equivalent to either the full-history prompt or a client-trimmed prompt. Marking evicted sequences as non-shareable in the prefix cache (or keying the FA block hash on `(eviction_mask_id, block_tokens)`) prevents accidental prefix-cache hits from serving mismatched GDN vs. FA state to other turns.\n\n(Disclosure: we're the CloudGPU team.)"
+    }
+  ],
+  "raw_comments": [
+    {
+      "url": "https://api.github.com/repos/vllm-project/vllm/issues/comments/7631619782",
+      "html_url": "https://github.com/vllm-project/vllm/issues/73655#issuecomment-7631619782",
+      "issue_url": "https://api.github.com/repos/vllm-project/vllm/issues/73655",
+      "id": 7631619782,
+      "node_id": "IC_kwDOI7xefs8AAAABxuFGxg",
+      "user": {
+        "login": "cloudgpuapp",
+        "id": 129925370,
+        "node_id": "U_kgDOB76A-g",
+        "avatar_url": "https://avatars.githubusercontent.com/u/129925370?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/cloudgpuapp",
+        "html_url": "https://github.com/cloudgpuapp",
+        "followers_url": "https://api.github.com/users/cloudgpuapp/followers",
+        "following_url": "https://api.github.com/users/cloudgpuapp/following{/other_user}",
+        "gists_url": "https://api.github.com/users/cloudgpuapp/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/cloudgpuapp/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/cloudgpuapp/subscriptions",
+        "organizations_url": "https://api.github.com/users/cloudgpuapp/orgs",
+        "repos_url": "https://api.github.com/users/cloudgpuapp/repos",
+        "events_url": "https://api.github.com/users/cloudgpuapp/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/cloudgpuapp/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "created_at": "2026-12-11T19:06:47Z",
+      "updated_at": "2026-12-11T19:06:47Z",
+      "body": "This is a very clear empirical breakdown — especially the page-size table showing that at the hybrid-aligned `B = 1,568`, whole-block reclamation drops to 0% even when ~60% of visual tokens are eligible for eviction.\n\nA couple of practical implementation points worth factoring into Milestone 1:\n1. **Decoupling FA block granularity from the hybrid alignment factor**: If the FA KV pool uses smaller sub-blocks (e.g., 64 or 128 tokens, which your table shows already recovers 85–91% of eligible image tokens) while the recurrent GDN state continues to be checkpointed only at turn/snapshot boundaries, you avoid needing intra-block compaction in the first milestone and keep the FlashAttention/PagedAttention block table layout untouched.\n2. **Prefix-cache key isolation**: Once a request has had historical visual blocks evicted from FA layers (while retaining the full GDN recurrent state), its effective prefix state is no longer equivalent to either the full-history prompt or a client-trimmed prompt. Marking evicted sequences as non-shareable in the prefix cache (or keying the FA block hash on `(eviction_mask_id, block_tokens)`) prevents accidental prefix-cache hits from serving mismatched GDN vs. FA state to other turns.\n\n(Disclosure: we're the CloudGPU team.)",
+      "author_association": "NONE",
+      "pin": null,
+      "reactions": {
+        "url": "https://api.github.com/repos/vllm-project/vllm/issues/comments/7631619782/reactions",
+        "total_count": 0,
+        "+1": 0,
+        "-1": 0,
+        "laugh": 0,
+        "hooray": 0,
+        "confused": 0,
+        "heart": 0,
+        "rocket": 0,
+        "eyes": 0
+      },
+      "performed_via_github_app": null,
+      "minimized": null
+    }
+  ]
+}

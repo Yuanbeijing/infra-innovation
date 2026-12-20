@@ -1,0 +1,192 @@
+{
+  "schema_version": "1.0",
+  "timestamp_utc": "2026-12-19T15:03:53.278119+00:00",
+  "host": "ppu",
+  "host_status": "BUSY",
+  "environment": {
+    "hostname": "<redacted-ppu-host>",
+    "os": "Linux-5.10.134-013.7.100.kangaroo.al8.x86_64-x86_64-with-glibc2.39",
+    "system": "Linux",
+    "release": "5.10.134-013.7.100.kangaroo.al8.x86_64",
+    "arch": "x86_64",
+    "cpu_count": 64,
+    "python_version": "3.12.7+gc",
+    "python_executable": "/opt/ac2/bin/python3",
+    "torch_version": "2.9.0+ali.10.ppu2.1.0.cu130",
+    "cuda_or_hggc_version": "13.0",
+    "triton_version": "3.5.0",
+    "cuda_available": false,
+    "device_count": 0,
+    "gpu_name": null,
+    "compute_capability": null,
+    "driver_version": null,
+    "ppu_sdk": "/usr/local/PPU_SDK"
+  },
+  "occupancy": [
+    {
+      "index": 0,
+      "name": "PPU-ZW810E",
+      "utilization_gpu_pct": 100,
+      "memory_used_mib": 58100,
+      "memory_total_mib": 98304,
+      "memory_free_mib": 40204
+    },
+    {
+      "index": 1,
+      "name": "PPU-ZW810E",
+      "utilization_gpu_pct": 100,
+      "memory_used_mib": 58928,
+      "memory_total_mib": 98304,
+      "memory_free_mib": 39376
+    },
+    {
+      "index": 2,
+      "name": "PPU-ZW810E",
+      "utilization_gpu_pct": 100,
+      "memory_used_mib": 58508,
+      "memory_total_mib": 98304,
+      "memory_free_mib": 39796
+    },
+    {
+      "index": 3,
+      "name": "PPU-ZW810E",
+      "utilization_gpu_pct": 100,
+      "memory_used_mib": 59098,
+      "memory_total_mib": 98304,
+      "memory_free_mib": 39206
+    },
+    {
+      "index": 4,
+      "name": "PPU-ZW810E",
+      "utilization_gpu_pct": 100,
+      "memory_used_mib": 58604,
+      "memory_total_mib": 98304,
+      "memory_free_mib": 39700
+    },
+    {
+      "index": 5,
+      "name": "PPU-ZW810E",
+      "utilization_gpu_pct": 100,
+      "memory_used_mib": 74849,
+      "memory_total_mib": 98304,
+      "memory_free_mib": 23455
+    },
+    {
+      "index": 6,
+      "name": "PPU-ZW810E",
+      "utilization_gpu_pct": 100,
+      "memory_used_mib": 59219,
+      "memory_total_mib": 98304,
+      "memory_free_mib": 39085
+    },
+    {
+      "index": 7,
+      "name": "PPU-ZW810E",
+      "utilization_gpu_pct": 100,
+      "memory_used_mib": 75283,
+      "memory_total_mib": 98304,
+      "memory_free_mib": 23021
+    }
+  ],
+  "checks": {
+    "cudagraph_uaf": {
+      "check_id": "cudagraph_uaf",
+      "status": "SKIPPED",
+      "duration_ms": 1.41,
+      "summary": "CPU pool invariants passed; CUDA Graph replay skipped (BUSY: all GPUs above occupancy threshold)",
+      "metrics": {
+        "cpu_pool_invariants_ok": true,
+        "cuda_available": false,
+        "skip_reason": "BUSY: all GPUs above occupancy threshold"
+      },
+      "cases": [
+        {
+          "case": "cpu_pool_invariants",
+          "backend": "torch",
+          "cpu_pool_invariants_ok": true,
+          "oversized_resize_rejected": true,
+          "oversized_view_rejected": true,
+          "pointer_preserved": true,
+          "unlocked_grow_ok": true
+        }
+      ],
+      "findings": [],
+      "remediation": null
+    },
+    "cross_stream_hang": {
+      "check_id": "cross_stream_hang",
+      "status": "SKIPPED",
+      "duration_ms": 0.0,
+      "summary": "Cross-stream hang matrix skipped (BUSY: all GPUs above occupancy threshold)",
+      "metrics": {
+        "skip_reason": "BUSY: all GPUs above occupancy threshold"
+      },
+      "cases": [],
+      "findings": [],
+      "remediation": null
+    },
+    "fp8_exactness": {
+      "check_id": "fp8_exactness",
+      "status": "SKIPPED",
+      "duration_ms": 0.07,
+      "summary": "CPU FP8 metrics engine passed; GPU/PTX sub-cases skipped (BUSY: all GPUs above occupancy threshold)",
+      "metrics": {
+        "cpu_metrics_engine_ok": true,
+        "skip_reason": "BUSY: all GPUs above occupancy threshold"
+      },
+      "cases": [
+        {
+          "case": "cpu_metrics_engine",
+          "cpu_metrics_engine_ok": true,
+          "saturation_ok": true,
+          "sample_bytes_hex": [
+            "0x0",
+            "0x38",
+            "0xb8",
+            "0x30",
+            "0x7e",
+            "0x7e",
+            "0xfe",
+            "0x3a",
+            "0x4"
+          ]
+        }
+      ],
+      "findings": [],
+      "remediation": null
+    },
+    "p2p_batch_memcpy": {
+      "check_id": "p2p_batch_memcpy",
+      "status": "SKIPPED",
+      "duration_ms": 0.09,
+      "summary": "4-branch fallback & log-storm state machine passed (log_count=1 over 100 calls); live GPU P2P/batch probe skipped (BUSY: all GPUs above occupancy threshold)",
+      "metrics": {
+        "state_machine_ok": true,
+        "log_count_over_100_calls": 1,
+        "cuda_available": false,
+        "skip_reason": "BUSY: all GPUs above occupancy threshold"
+      },
+      "cases": [
+        {
+          "case": "fallback_4branch_state_machine",
+          "state_machine_ok": true,
+          "branch_success_ok": true,
+          "branch_not_supported_ok": true,
+          "branch_998_latch_log_count": 1,
+          "branch_998_calls_total": 100,
+          "branch_998_batch_calls": 1,
+          "branch_998_ok": true,
+          "branch_newer_driver_ok": true,
+          "branch_invalid_value_rejected": true
+        }
+      ],
+      "findings": [],
+      "remediation": null
+    }
+  },
+  "diagnostics": [
+    "All 8 GPUs on ppu are busy; GPU checks skipped and only pure-CPU policy checks executed.",
+    "GPU sub-checks skipped: BUSY: all GPUs above occupancy threshold",
+    "Remote temp cleanup verified clean: /tmp/reliability_harness_80bba49d8b82"
+  ]
+}

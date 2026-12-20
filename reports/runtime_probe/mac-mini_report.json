@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "timestamp_utc": "2026-12-19T15:19:22Z",
+  "host_alias": "mac-mini",
+  "host_status": "AUTH_OR_HOSTKEY_ERROR",
+  "hardware": {},
+  "software": {},
+  "occupancy": [],
+  "probes": [],
+  "diagnostics": [
+    "SSH preflight failed (rc=255, timed_out=False): Host key verification failed."
+  ]
+}

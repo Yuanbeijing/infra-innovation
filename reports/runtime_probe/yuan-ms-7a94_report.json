@@ -1,0 +1,277 @@
+{
+  "schema_version": "1.0",
+  "timestamp_utc": "2026-12-19T15:18:29Z",
+  "host_alias": "yuan-ms-7a94",
+  "host_status": "ONLINE",
+  "hardware": {
+    "hostname": "yuan-MS-7A94",
+    "os": "Linux 6.8.0-149-generic",
+    "arch": "x86_64",
+    "cpu_count": 12,
+    "host_mem_total_bytes": 16435105792,
+    "host_mem_available_bytes": 11126448128,
+    "gpu_name": "NVIDIA GeForce RTX 4090",
+    "compute_capability": "8.9",
+    "gpu_count": 1,
+    "gpu_total_memory_bytes": 25252200448,
+    "is_integrated": false,
+    "edge_profile": {
+      "is_edge_platform": false,
+      "platform_tag": "standard",
+      "detection_reasons": [],
+      "nvml_required": true,
+      "unified_memory_cap": false,
+      "fp8_hw_supported": true,
+      "preferred_attention_backends": [
+        "FLASH_ATTN",
+        "TRITON_ATTN",
+        "TORCH_SDPA"
+      ],
+      "cudagraph_max_batch": "default",
+      "memory_reserve_bytes": 0,
+      "notes": [
+        "Standard discrete/server GPU profile; no edge fallback overrides applied."
+      ]
+    }
+  },
+  "software": {
+    "python_version": "3.12.13",
+    "python_executable": "<venv>/bin/python",
+    "torch_version": "2.8.0+cu128",
+    "triton_version": "3.4.0",
+    "cuda_version": "12.8",
+    "driver_version": "595.112.07",
+    "sdk_version": "cuda-12.8"
+  },
+  "occupancy": [],
+  "probes": [
+    {
+      "probe_id": "cuda_memcpy_batch_async",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED_WITH_CAVEATS",
+      "summary": "cudaMemcpyBatchAsync succeeded on non-default stream (cuda_12_8_9arg); legacy stream=0 rejected with cudaErrorInvalidValue (CUDA 12.8 forbids legacy NULL stream).",
+      "duration_ms": 1720.25,
+      "cached": false,
+      "cache_key": "47dff6eb71575d192ea3a1e3c0fab2951973dd126eaff95bf7ac17e5ac201c39",
+      "metrics": {
+        "outcome": "EXECUTED",
+        "runtime_version": 12080,
+        "abi": {
+          "abi_version": "cuda_12_8_9arg",
+          "arg_count": 9,
+          "has_fail_idx": true,
+          "signature": "(dsts, srcs, sizes, count, attrs, attrsIdxs, numAttrs, failIdx, stream)"
+        },
+        "libcudart": "libcudart.so.12",
+        "streams": {
+          "stream_0": {
+            "rc": 1,
+            "error_name": "cudaErrorInvalidValue",
+            "sync_rc": 0
+          },
+          "side_stream": {
+            "rc": 0,
+            "error_name": "cudaSuccess",
+            "sync_rc": 0
+          }
+        },
+        "duration_ms": 1720.25,
+        "stderr_excerpt": ""
+      },
+      "caveats": [
+        "stream_0=1 (cudaErrorInvalidValue): non-default stream required."
+      ],
+      "remediation": "Always pass an explicit non-default CUDA stream to cudaMemcpyBatchAsync.",
+      "error": null
+    },
+    {
+      "probe_id": "cuda_header_version_macro",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED_WITH_CAVEATS",
+      "summary": "<cuda_runtime.h> alone omits CUDA_VERSION; requires #include <cuda.h> first.",
+      "duration_ms": 169.98,
+      "cached": false,
+      "cache_key": "c756acd22e6374aa375d199706e8bc6570058441a5796cda471c742e62264b2d",
+      "metrics": {
+        "compiler": "/usr/bin/g++",
+        "include_dirs": [
+          "<venv>/lib/python3.12/site-packages/nvidia/cuda_runtime/include"
+        ],
+        "is_ppu_sdk": false,
+        "runtime_only": {
+          "ok": false,
+          "returncode": 1,
+          "stderr": "/tmp/rp_hdr_myhp0vcy/runtime_only.cpp:3:2: error: #error \"CUDA_VERSION_MISSING\"\n    3 | #error \"CUDA_VERSION_MISSING\"\n      |  ^~~~~"
+        },
+        "cudart_version_defined": true,
+        "cuda_then_runtime": {
+          "ok": true,
+          "returncode": 0,
+          "stderr": ""
+        },
+        "duration_ms": 169.98
+      },
+      "caveats": [
+        "Standard NVIDIA <cuda_runtime.h> defines CUDART_VERSION only; CUDA_VERSION requires #include <cuda.h>."
+      ],
+      "remediation": "Always #include <cuda.h> before #include <cuda_runtime.h> and check CUDART_VERSION.",
+      "error": null
+    },
+    {
+      "probe_id": "sm89_scaled_mm_rowwise_stream",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED",
+      "summary": "All SM89 rowwise _scaled_mm stream and CUDA Graph cells passed cleanly.",
+      "duration_ms": 7135.32,
+      "cached": false,
+      "cache_key": "ea224f4320ddbb451de16d62c042157c33e7b7fc6f8eb48e8db9afab739592a1",
+      "metrics": {
+        "shape": {
+          "M": 128,
+          "K": 2560,
+          "N": 9216,
+          "iters": 32
+        },
+        "cells": {
+          "default_stream_rowwise": {
+            "status": "PASS",
+            "mode": "default_stream_rowwise",
+            "duration_ms": 1770.07
+          },
+          "side_stream_rowwise": {
+            "status": "PASS",
+            "mode": "side_stream_rowwise",
+            "duration_ms": 1772.37
+          },
+          "cuda_graph_rowwise": {
+            "status": "PASS",
+            "mode": "cuda_graph_rowwise",
+            "duration_ms": 1820.0
+          },
+          "side_stream_per_tensor_control": {
+            "status": "PASS",
+            "mode": "side_stream_per_tensor_control",
+            "duration_ms": 1772.88
+          }
+        },
+        "duration_ms": 7135.32
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "nvml_and_driver_health",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED",
+      "summary": "Both NVML and CUDA driver initialized cleanly.",
+      "duration_ms": 64.79,
+      "cached": false,
+      "cache_key": "22014b87553ccc3c9568da597390d2f96a6fb071f8bc63fc2861b62709ebe264",
+      "metrics": {
+        "nvml_ok": true,
+        "nvml_error": null,
+        "cuda_driver_ok": true,
+        "cuda_driver_error": null,
+        "tegra_detected": false,
+        "duration_ms": 64.79,
+        "edge_is_tegra": false
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "unified_memory_bounds",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED",
+      "summary": "Discrete GPU memory bounds consistent (available=23944560640 <= total=25252200448).",
+      "duration_ms": 1717.11,
+      "cached": false,
+      "cache_key": "07bd93eec111c85a24391153fb6c083e0fa9605bd31bd9a19f34c4a6494c780e",
+      "metrics": {
+        "reported_available_bytes": 23944560640,
+        "reported_total_bytes": 25252200448,
+        "device_total_memory_bytes": 25252200448,
+        "is_integrated": false,
+        "host_mem_available_bytes": 11126448128,
+        "duration_ms": 1717.11,
+        "effective_available_bytes": 23944560640,
+        "clamped": false,
+        "unified_memory_cap_applied": false
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "flash_attn_availability",
+      "probe_version": "1.0.0",
+      "status": "DEGRADED_FALLBACK",
+      "summary": "No FlashAttention compiled extension available (vllm#63267); fall back to TRITON_ATTN / TORCH_SDPA.",
+      "duration_ms": 32.44,
+      "cached": false,
+      "cache_key": "f0614fff949dcafa166985f18d40c53fcb0fe554cc968fca4340045ae2466a29",
+      "metrics": {
+        "found": {},
+        "errors": {
+          "flash_attn": "ModuleNotFoundError: No module named 'flash_attn'",
+          "vllm_flash_attn": "ModuleNotFoundError: No module named 'vllm_flash_attn'",
+          "_vllm_fa2_C": "ModuleNotFoundError: No module named '_vllm_fa2_C'",
+          "_vllm_fa3_C": "ModuleNotFoundError: No module named '_vllm_fa3_C'"
+        },
+        "duration_ms": 32.44,
+        "fallback_backends": [
+          "TRITON_ATTN",
+          "TORCH_SDPA"
+        ]
+      },
+      "caveats": [
+        "flash_attn / vllm_flash_attn / _vllm_fa*_C unavailable in isolated import."
+      ],
+      "remediation": "Select TRITON_ATTN or TORCH_SDPA attention backend instead of crashing at startup.",
+      "error": null
+    },
+    {
+      "probe_id": "mps_backend_availability",
+      "probe_version": "1.0.0",
+      "status": "SKIPPED",
+      "summary": "MPS backend skipped on non-Darwin OS (Linux).",
+      "duration_ms": 0.0,
+      "cached": false,
+      "cache_key": "cf02b514506876e0e0028b0c5def4fd92d2618c6063c04b886e8432d0bef176e",
+      "metrics": {
+        "os": "Linux"
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    },
+    {
+      "probe_id": "triton_toolchain_env",
+      "probe_version": "1.0.0",
+      "status": "SUPPORTED",
+      "summary": "Triton 3.4.0 imported and passed 1-element GPU JIT kernel.",
+      "duration_ms": 2570.55,
+      "cached": false,
+      "cache_key": "abe4faf684891555608f50a0afd85c03e7b63990824d5e80bed2b63857efbd85",
+      "metrics": {
+        "triton_import_ok": true,
+        "triton_version": "3.4.0",
+        "triton_import_error": null,
+        "gpu_jit_status": "PASS",
+        "gpu_jit_error": null,
+        "is_ppu": false,
+        "missing_ppu_vars": [],
+        "duration_ms": 2570.55
+      },
+      "caveats": [],
+      "remediation": null,
+      "error": null
+    }
+  ],
+  "diagnostics": [
+    "SSH preflight ok: Linux yuan-MS-7A94 6.8.0-149-generic #149~22.04.1-Ubuntu SMP PREEMPT_DYNAMIC Wed Oct 28 20:58:45 UTC  x86_64 x86_64 x86_64 GNU/Linux",
+    "Remote /tmp cleanup verified=True"
+  ]
+}
